@@ -1,37 +1,10 @@
-@property --demo-key-bay-recess-depth-scale {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 1;
-}
-
-@property --demo-key-bay-recess-highlight-scale {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 1;
-}
-
-@property --demo-key-bay-recess-shadow-scale {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 1;
-}
-
-@property --demo-key-bay-recess-softness-scale {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 1;
-}
-
 :root {
-  --demo-key-bay-recess-depth-scale: 1.3;
-  --demo-key-bay-recess-highlight-scale: 1.3;
-  --demo-key-bay-recess-shadow-scale: 1.3;
-  --demo-key-bay-recess-softness-scale: 1;
   --demo-margin: 36px;
   --demo-gutter: 40px;
   --demo-row-gap: 26px;
   --demo-stack-gap: 22px;
-  --demo-keyboard-height: 148px;
+  --demo-keyboard-height: 200px;
+  --demo-max-width: 1400px;
 }
 
 .demo-Page {
@@ -47,6 +20,8 @@
   align-self: flex-start;
   gap: var(--demo-row-gap);
   min-width: 0;
+  max-width: var(--demo-max-width);
+  margin-inline: auto;
   container-type: inline-size;
 }
 
@@ -74,7 +49,7 @@
   flex: none;
   height: 12px;
   color: var(--ink-color);
-  filter: drop-shadow(calc(var(--shade-x) * 0.5px) calc(var(--shade-y) * 0.5px) 0.5px var(--shadow-4));
+  filter: drop-shadow(calc(var(--shade-x) * 0.5px) calc(var(--shade-y) * 0.5px) 0.5px var(--glyph-shadow));
 }
 
 .demo-PowerIcon {
@@ -276,18 +251,15 @@
 }
 
 .demo-KeyBay {
-  --recess-depth-scale: var(--demo-key-bay-recess-depth-scale);
-  --recess-highlight-scale: var(--demo-key-bay-recess-highlight-scale);
-  --recess-shadow-scale: var(--demo-key-bay-recess-shadow-scale);
-  --recess-softness-scale: var(--demo-key-bay-recess-softness-scale);
-  --recess-reach: 2px;
-
   grid-column: span 10;
   height: var(--demo-keyboard-height);
   padding: 4px;
   border-radius: 8px;
-  background: var(--recess-floor);
-  box-shadow: var(--recess-edges), var(--recess-inner);
+}
+
+[data-canvas]:not([data-canvas='ready']) .demo-KeyBay {
+  background: var(--flat-recess);
+  box-shadow: inset 0 0 0 1px var(--flat-edge);
 }
 
 .demo-Keyboard {
@@ -339,5 +311,22 @@
 
   .demo-Keys {
     row-gap: var(--demo-row-gap);
+  }
+}
+
+@media (forced-colors: active) {
+  .demo-Wordmark {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .demo-ScopeTrace {
+    forced-color-adjust: none;
+    stroke: CanvasText;
+  }
+
+  .demo-KeyBay {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
   }
 }

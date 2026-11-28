@@ -2,11 +2,10 @@
 
 import { useRef, useState, type PointerEvent } from 'react';
 import { classNames } from './class-names';
+import { useCanvasPart } from './canvas/use-canvas-part';
 import { clamp, normalize, snapToStep } from './number-range';
 import { tunable } from '@/lib/tuner/tunable';
-import './lighting.css';
 import './surface.css';
-import './recess.css';
 import './knob.css';
 
 const KNOB_SWEEP_DEGREES = tunable('knob.sweepDegrees', 270);
@@ -14,10 +13,6 @@ const KNOB_DRAG_DISTANCE = tunable('knob.dragDistance', 180);
 const KNOB_FINE_FACTOR = tunable('knob.fineFactor', 0.2);
 const KNOB_DEFAULT_SIZE = 88;
 const KNOB_DOT_COUNT = 11;
-const FULL_TURN = 360;
-const TOP_OF_CIRCLE = 270;
-const DOT_DASH = 0.001;
-const DOT_EPSILON = 1e-6;
 
 type KnobScale = 'none' | 'arc' | 'dots' | 'lit-dots';
 
@@ -44,6 +39,7 @@ function Knob(props: KnobProps) {
   const drag = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
   const turn = normalize(value, min, max);
+  const { root } = useCanvasPart({ kind: 'knob', turn, scale, sweep: KNOB_SWEEP_DEGREES, dots: KNOB_DOT_COUNT });
 
   const startDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (disabled || event.button !== 0) return;
@@ -76,24 +72,17 @@ function Knob(props: KnobProps) {
 
   return (
     <div
-      className={classNames('hw-Knob hw-Recess', props.className)}
+      ref={root}
+      className={classNames('hw-Knob', props.className)}
       data-dragging={dragging ? '' : undefined}
       data-disabled={disabled ? '' : undefined}
-      style={{
-        '--size': `${size}px`,
-        '--angle': `${pointerAngle(turn)}deg`,
-        '--scale-start': `${scaleStart()}deg`,
-      }}
+      style={{ '--size': `${size}px` }}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       onDoubleClick={resetToDefault}
     >
-      {scale === 'arc' && <ArcScale turn={turn} />}
-      {scale === 'dots' && <DotScale turn={turn} lit={false} />}
-      {scale === 'lit-dots' && <DotScale turn={turn} lit />}
-      <div className="hw-KnobPointer" />
       <input
         ref={inputRef}
         className="hw-KnobInput"
@@ -110,55 +99,8 @@ function Knob(props: KnobProps) {
   );
 }
 
-function ArcScale({ turn }: { turn: number }) {
-  const track = `${KNOB_SWEEP_DEGREES} ${FULL_TURN}`;
-  return (
-    <svg className="hw-KnobScale hw-Recess" data-kind="arc" aria-hidden>
-      <circle className="hw-KnobScaleEdge" data-side="near" pathLength={FULL_TURN} strokeDasharray={track} />
-      <circle className="hw-KnobScaleEdge" data-side="far" pathLength={FULL_TURN} strokeDasharray={track} />
-      <circle className="hw-KnobScaleTrack" pathLength={FULL_TURN} strokeDasharray={track} />
-      <circle
-        className="hw-KnobScaleLit"
-        pathLength={FULL_TURN}
-        strokeDasharray={`${turn * KNOB_SWEEP_DEGREES} ${FULL_TURN}`}
-      />
-    </svg>
-  );
-}
-
-function DotScale({ turn, lit }: { turn: number; lit: boolean }) {
-  return (
-    <svg className="hw-KnobScale" data-kind="dots" data-lit={lit ? '' : undefined} aria-hidden>
-      <circle className="hw-KnobScaleMark" pathLength={FULL_TURN} strokeDasharray={dotDashes(KNOB_DOT_COUNT)} />
-      {lit && (
-        <circle className="hw-KnobScaleLit" pathLength={FULL_TURN} strokeDasharray={dotDashes(litDotCount(turn))} />
-      )}
-    </svg>
-  );
-}
-
 function dragTravel(last: DragState, event: PointerEvent): number {
   return (last.y - event.clientY + event.clientX - last.x) / KNOB_DRAG_DISTANCE;
-}
-
-function pointerAngle(turn: number): number {
-  return (turn - 0.5) * KNOB_SWEEP_DEGREES;
-}
-
-function scaleStart(): number {
-  return TOP_OF_CIRCLE - KNOB_SWEEP_DEGREES / 2;
-}
-
-function litDotCount(turn: number): number {
-  return Math.floor(turn * (KNOB_DOT_COUNT - 1) + DOT_EPSILON) + 1;
-}
-
-function dotDashes(shown: number): string {
-  const gap = KNOB_SWEEP_DEGREES / (KNOB_DOT_COUNT - 1) - DOT_DASH;
-  const dots = Array.from({ length: shown }, (_, index) =>
-    index === shown - 1 ? `${DOT_DASH} ${FULL_TURN}` : `${DOT_DASH} ${gap}`
-  );
-  return dots.join(' ');
 }
 
 export { Knob };

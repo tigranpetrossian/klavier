@@ -1,0 +1,489 @@
+import { MAX_OP_VECTORS, type GrainTile, type PackedOp } from './paint-ops';
+
+type CanvasProgram = {
+  readonly program: WebGLProgram;
+  readonly buffer: WebGLBuffer;
+  readonly uniforms: {
+    readonly canvasSize: WebGLUniformLocation | null;
+    readonly scale: WebGLUniformLocation | null;
+    readonly speckleShift: WebGLUniformLocation | null;
+    readonly bounds: WebGLUniformLocation | null;
+    readonly grain: WebGLUniformLocation | null;
+    readonly speckle: WebGLUniformLocation | null;
+  };
+};
+
+type ProgramResult = { ok: true; program: CanvasProgram } | { ok: false; reason: 'compile-failed' | 'link-failed' };
+
+type LinkStatus = 'pending' | 'linked' | 'failed';
+
+type CanvasTarget = {
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+  readonly speckleShift: number;
+};
+
+type GrainTextures = { readonly grain: WebGLTexture; readonly speckle: WebGLTexture };
+
+type TileLookup = (tile: GrainTile) => GrainTextures | null;
+
+const OP_BLOCK = 'OpData';
+const OP_BLOCK_BINDING = 0;
+const VECTOR_BYTES = 16;
+const OP_BLOCK_BYTES = MAX_OP_VECTORS * VECTOR_BYTES;
+const QUAD_VERTICES = 4;
+const SIGMA_PER_BLUR = 0.5;
+const GRAIN_RANGE = 8;
+const GRAIN_UNIT = 0;
+const SPECKLE_UNIT = 1;
+
+const VERTEX_SHADER = `#version 300 es
+uniform vec2 uCanvasSize;
+uniform float uScale;
+uniform vec4 uBounds;
+void main() {
+  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
+  vec2 css = mix(uBounds.xy, uBounds.zw, corner);
+  vec2 device = css * uScale;
+  vec2 clip = device / uCanvasSize * 2.0 - 1.0;
+  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+}`;
+
+const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+precision highp int;
+
+layout(std140) uniform ${OP_BLOCK} { vec4 data[${MAX_OP_VECTORS}]; };
+uniform vec2 uCanvasSize;
+uniform float uScale;
+uniform sampler2D uGrain;
+uniform sampler2D uSpeckle;
+uniform float uSpeckleShift;
+out vec4 outColor;
+
+const float SQRT1_2 = 0.7071067811865476;
+const float INV_SQRT_2PI = 0.3989422804014327;
+const float SIGMA_PER_BLUR = ${SIGMA_PER_BLUR.toFixed(4)};
+const float SPECKLE_SLOPE = 51.0;
+const float HARD_EDGE_SIGMA = 0.5;
+const float PIXEL_VARIANCE = 1.0 / 12.0;
+const float GRAIN_RANGE = ${GRAIN_RANGE.toFixed(1)};
+const float GL_X[8] = float[8](0.0950125098376374, 0.2816035507792589, 0.4580167776572274, 0.6178762444026438,
+  0.7554044083550030, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499);
+const float GL_W[8] = float[8](0.1894506104550685, 0.1826034150449236, 0.1691565193950025, 0.1495959888165767,
+  0.1246289712555339, 0.0951585116824928, 0.0622535239386479, 0.0271524594117541);
+
+struct Shape { vec2 center; vec2 half_; vec4 radii; float rotation; };
+
+float erfApprox(float x) {
+  float a = abs(x);
+  float t = 1.0 / (1.0 + 0.3275911 * a);
+  float y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-a * a);
+  return sign(x) * y;
+}
+
+float phi(float z) { return 0.5 + 0.5 * erfApprox(z * SQRT1_2); }
+
+float gaussian(float d, float s) { return INV_SQRT_2PI / s * exp(-0.5 * d * d / (s * s)); }
+
+float spanX(float u, float reach, float s) { return phi((reach - u) / s) - phi((-reach - u) / s); }
+
+Shape readShape(int at) {
+  vec4 rotation = data[at + 2];
+  return Shape(data[at].xy, data[at].zw, data[at + 1], rotation.x);
+}
+
+vec2 localPoint(vec2 p, Shape shape) {
+  vec2 d = p - shape.center;
+  if (shape.rotation == 0.0) return d;
+  float a = radians(-shape.rotation);
+  return vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+}
+
+float cornerRadius(vec2 q, vec4 radii) {
+  float r = q.x > 0.0 ? (q.y > 0.0 ? radii.z : radii.y) : (q.y > 0.0 ? radii.w : radii.x);
+  return r;
+}
+
+float roundedBoxDistance(vec2 q, vec2 h, float r) {
+  r = min(r, min(h.x, h.y));
+  vec2 k = abs(q) - h + r;
+  return length(max(k, 0.0)) + min(max(k.x, k.y), 0.0) - r;
+}
+
+vec2 roundedBoxNormal(vec2 q, vec2 h, float r) {
+  r = min(r, min(h.x, h.y));
+  vec2 k = abs(q) - h + r;
+  vec2 side = vec2(q.x < 0.0 ? -1.0 : 1.0, q.y < 0.0 ? -1.0 : 1.0);
+  if (k.x > 0.0 && k.y > 0.0) return normalize(k) * side;
+  return k.x > k.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
+}
+
+float pixelCoverage(float inside, vec2 normal) {
+  vec2 a = abs(normal);
+  float wide = max(a.x, a.y);
+  float narrow = min(a.x, a.y);
+  float reach = 0.5 * (wide + narrow);
+  if (inside <= -reach) return 0.0;
+  if (inside >= reach) return 1.0;
+  if (narrow < 1e-4) return clamp(inside / wide + 0.5, 0.0, 1.0);
+  float rise = inside + reach;
+  if (rise <= narrow) return rise * rise / (2.0 * wide * narrow);
+  float fall = reach - inside;
+  if (fall <= narrow) return 1.0 - fall * fall / (2.0 * wide * narrow);
+  return (rise - 0.5 * narrow) / wide;
+}
+
+float edgeCoverage(vec2 q, vec2 h, float r, float rotation) {
+  vec2 normal = roundedBoxNormal(q, h, r);
+  if (rotation != 0.0) {
+    float a = radians(rotation);
+    normal = vec2(normal.x * cos(a) - normal.y * sin(a), normal.x * sin(a) + normal.y * cos(a));
+  }
+  return pixelCoverage(-roundedBoxDistance(q, h, r) * uScale, normal);
+}
+
+float bandIntegral(float u, float v, vec2 h, float r, float s) {
+  if (r <= 0.0) return 0.0;
+  float cy = h.y - r;
+  float lo = clamp((v - 4.0 * s - cy) / r, 0.0, 1.0);
+  float hi = clamp((v + 4.0 * s - cy) / r, 0.0, 1.0);
+  if (hi <= lo) return 0.0;
+  float t0 = asin(lo);
+  float t1 = asin(hi);
+  float middle = 0.5 * (t0 + t1);
+  float halfSpan = 0.5 * (t1 - t0);
+  float sum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    for (int k = -1; k <= 1; k += 2) {
+      float t = middle + float(k) * halfSpan * GL_X[i];
+      float yy = cy + r * sin(t);
+      float reach = h.x - r + r * cos(t);
+      sum += GL_W[i] * gaussian(v - yy, s) * spanX(u, reach, s) * r * cos(t);
+    }
+  }
+  return sum * halfSpan;
+}
+
+float blurredBox(vec2 q, vec2 h, float r, float s) {
+  float u = abs(q.x);
+  float v = abs(q.y);
+  if (u > h.x + 4.0 * s || v > h.y + 4.0 * s) return 0.0;
+  r = min(r, min(h.x, h.y));
+  float cy = h.y - r;
+  float middle = spanX(u, h.x, s) * (phi((cy - v) / s) - phi((-cy - v) / s));
+  return clamp(middle + bandIntegral(u, v, h, r, s) + bandIntegral(u, -v, h, r, s), 0.0, 1.0);
+}
+
+float boxAlpha(vec2 q, vec2 h, float r, float sigma, float rotation) {
+  if (h.x <= 0.0 || h.y <= 0.0) return 0.0;
+  if (sigma * uScale < HARD_EDGE_SIGMA) return edgeCoverage(q, h, r, rotation);
+  return blurredBox(q, h, r, sigma);
+}
+
+float shapeCoverage(vec2 p, Shape shape) {
+  vec2 q = localPoint(p, shape);
+  return boxAlpha(q, shape.half_, cornerRadius(q, shape.radii), 0.0, shape.rotation);
+}
+
+float spreadRadius(float r, float spread) {
+  if (r <= 0.0) return 0.0;
+  if (spread >= 0.0) {
+    float ratio = r / max(spread, 1e-6);
+    float adjust = ratio < 1.0 ? 1.0 + pow(ratio - 1.0, 3.0) : 1.0;
+    return r + spread * adjust;
+  }
+  return max(r + spread, 0.0);
+}
+
+float clockAngle(vec2 d) {
+  float up = -d.y;
+  return degrees(atan(d.x, abs(up) < 1e-9 ? 1e-9 : up));
+}
+
+vec4 sourceOver(vec4 below, vec4 above) { return above + below * (1.0 - above.a); }
+
+vec3 blendColor(vec3 backdrop, vec3 source, int mode) {
+  if (mode == 1) {
+    return mix(2.0 * backdrop * source, 1.0 - 2.0 * (1.0 - backdrop) * (1.0 - source), step(0.5, backdrop));
+  }
+  return backdrop + source - backdrop * source;
+}
+
+vec4 blendOver(vec4 below, vec3 source, float alpha, int mode) {
+  if (mode == 0) return sourceOver(below, vec4(source * alpha, alpha));
+  vec3 backdrop = below.a > 0.0 ? below.rgb / below.a : vec3(0.0);
+  vec3 mixed = (1.0 - below.a) * source + below.a * blendColor(backdrop, source, mode);
+  return vec4(alpha * mixed + (1.0 - alpha) * below.rgb, alpha + below.a * (1.0 - alpha));
+}
+
+float paintParameter(vec2 p, int at, int kind) {
+  vec4 geometry = data[at + 1];
+  if (kind == 1) {
+    float angle = radians(data[at + 2].x);
+    vec2 direction = vec2(sin(angle), -cos(angle));
+    float lineLength = abs(geometry.z * direction.x) + abs(geometry.w * direction.y);
+    return dot(p - geometry.xy, direction) / max(lineLength, 1e-6) + 0.5;
+  }
+  if (kind == 2) return length((p - geometry.xy) / max(geometry.zw, vec2(1e-6)));
+  vec2 d = p - geometry.xy;
+  float turn = clockAngle(d) - data[at + 2].x;
+  return mod(turn, 360.0) / 360.0;
+}
+
+vec4 stopColor(int at, int index) { return data[at + 3 + index * 2 + 1]; }
+float stopPosition(int at, int index) { return data[at + 3 + index * 2].x; }
+
+vec4 paintColor(vec2 p, int at) {
+  vec4 head = data[at];
+  int kind = int(head.x);
+  if (kind == 0) return data[at + 1];
+  int count = int(head.y);
+  float t = paintParameter(p, at, kind);
+  float first = stopPosition(at, 0);
+  float last = stopPosition(at, count - 1);
+  if (head.z > 0.5 && last > first) t = first + mod(t - first, last - first);
+  if (t <= first) return stopColor(at, 0);
+  for (int i = 1; i < count; i++) {
+    float position = stopPosition(at, i);
+    if (t <= position) {
+      float previous = stopPosition(at, i - 1);
+      float amount = position > previous ? (t - previous) / (position - previous) : 1.0;
+      return mix(stopColor(at, i - 1), stopColor(at, i), amount);
+    }
+  }
+  return stopColor(at, count - 1);
+}
+
+int paintLength(int at) {
+  vec4 head = data[at];
+  return int(head.x) == 0 ? 2 : 3 + int(head.y) * 2;
+}
+
+float shadowAlpha(vec2 p, Shape shape, vec4 layer, bool inset) {
+  vec2 q = localPoint(p, shape) - layer.xy;
+  float r = cornerRadius(q, shape.radii);
+  float sigma = layer.z * SIGMA_PER_BLUR;
+  if (inset) {
+    float hole = layer.w >= 0.0 ? max(r - layer.w, 0.0) : spreadRadius(r, -layer.w);
+    return 1.0 - boxAlpha(q, shape.half_ - layer.w, hole, sigma, shape.rotation);
+  }
+  return boxAlpha(q, shape.half_ + layer.w, spreadRadius(r, layer.w), sigma, shape.rotation);
+}
+
+vec4 shadowOp(vec2 p, int at) {
+  int count = int(data[at].x);
+  bool clipOut = data[at].y > 0.5;
+  Shape shape = readShape(at + 1);
+  float outside = clipOut ? 1.0 - shapeCoverage(p, shape) : 1.0;
+  vec4 color = vec4(0.0);
+  for (int i = count - 1; i >= 0; i--) {
+    int layer = at + 4 + i * 2;
+    float alpha = shadowAlpha(p, shape, data[layer], false) * outside;
+    color = sourceOver(color, data[layer + 1] * alpha);
+  }
+  return color;
+}
+
+float grainField(sampler2D field, vec2 p, vec2 origin, float period) {
+  vec2 uv = (p - origin) / period;
+  return (texture(field, uv).r - 0.5) * GRAIN_RANGE;
+}
+
+vec4 grainLayer(vec4 below, vec2 p, int at, float coverage) {
+  vec4 placement = data[at];
+  vec4 tone = data[at + 1];
+  vec4 speckle = data[at + 2];
+  float grain = tone.x + tone.y * grainField(uGrain, p, placement.xy, placement.z);
+  vec4 color = blendOver(below, vec3(grain), placement.w * coverage, 1);
+  if (tone.z <= 0.0) return color;
+  float speckleGrain = tone.x + tone.y * grainField(uSpeckle, p, placement.xy + speckle.yz, placement.z * speckle.x);
+  float lit = clamp((speckleGrain - tone.w - uSpeckleShift) * SPECKLE_SLOPE + 0.5, 0.0, 1.0);
+  return blendOver(color, vec3(lit), tone.z * coverage, 2);
+}
+
+vec4 bodyOp(vec2 p, int at) {
+  int count = int(data[at].x);
+  int cursor = at + 1;
+  vec4 color = vec4(0.0);
+  for (int i = 0; i < count; i++) {
+    int kind = int(data[cursor].x);
+    Shape area = readShape(cursor + 1);
+    int body = cursor + 4;
+    if (kind == 1) {
+      vec4 settings = data[body];
+      vec2 q = localPoint(p, area);
+      float coverage = boxAlpha(q, area.half_, cornerRadius(q, area.radii), settings.z, area.rotation);
+      int paintAt = body + 1;
+      vec4 paint = paintColor(p, paintAt);
+      if (settings.w > 0.5) paint *= paintColor(p, paintAt + paintLength(paintAt)).a;
+      float alpha = coverage * settings.y;
+      int mode = int(settings.x);
+      color = mode == 0 ? sourceOver(color, paint * alpha)
+        : blendOver(color, paint.a > 0.0 ? paint.rgb / paint.a : vec3(0.0), paint.a * alpha, mode);
+      cursor = paintAt + paintLength(paintAt) + (settings.w > 0.5 ? paintLength(paintAt + paintLength(paintAt)) : 0);
+    } else if (kind == 2) {
+      float alpha = shadowAlpha(p, area, data[body], true) * shapeCoverage(p, area);
+      color = sourceOver(color, data[body + 1] * alpha);
+      cursor = body + 2;
+    } else {
+      color = grainLayer(color, p, body, shapeCoverage(p, area));
+      cursor = body + 3;
+    }
+  }
+  return color;
+}
+
+float strokeProfile(float distance, float width, float sigma) {
+  if (sigma <= 0.0) return clamp(0.5 + (0.5 * width - distance) * uScale, 0.0, 1.0);
+  float scale = 1.0 / (sqrt(sigma * sigma + PIXEL_VARIANCE / (uScale * uScale)) * 1.4142135623730951);
+  return 0.5 * (erfApprox((0.5 * width - distance) * scale) + erfApprox((0.5 * width + distance) * scale));
+}
+
+vec2 onCircle(vec2 center, float radius, float angle) {
+  float a = radians(angle);
+  return center + radius * vec2(sin(a), -cos(a));
+}
+
+float strokeDistance(vec2 p, int at) {
+  vec4 dots = data[at];
+  vec4 circle = data[at + 1];
+  vec4 arc = data[at + 2];
+  vec2 d = p - circle.xy;
+  float turn = mod(clockAngle(d) - arc.x, 360.0);
+  if (dots.y > 0.0) {
+    float nearest = clamp(floor(turn / dots.z + 0.5), 0.0, dots.y - 1.0);
+    float distance = length(p - onCircle(circle.xy, circle.z, arc.x + nearest * dots.z));
+    distance = min(distance, length(p - onCircle(circle.xy, circle.z, arc.x)));
+    return min(distance, length(p - onCircle(circle.xy, circle.z, arc.x + (dots.y - 1.0) * dots.z)));
+  }
+  if (turn <= arc.y) return abs(length(d) - circle.z);
+  float start = length(p - onCircle(circle.xy, circle.z, arc.x));
+  return min(start, length(p - onCircle(circle.xy, circle.z, arc.x + arc.y)));
+}
+
+vec4 strokeOp(vec2 p, int at) {
+  int glows = int(data[at].x);
+  float distance = strokeDistance(p, at);
+  float width = data[at + 1].w;
+  float sigma = data[at + 2].z;
+  vec4 color = vec4(0.0);
+  for (int i = glows - 1; i >= 0; i--) {
+    int glow = at + 4 + i * 2;
+    float glowSigma = sqrt(sigma * sigma + pow(data[glow].x * SIGMA_PER_BLUR, 2.0));
+    color = sourceOver(color, data[glow + 1] * strokeProfile(distance, width, glowSigma));
+  }
+  return sourceOver(color, data[at + 3] * strokeProfile(distance, width, sigma));
+}
+
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uCanvasSize.y - gl_FragCoord.y) / uScale;
+  int kind = int(data[0].x);
+  vec4 color = kind == 1 ? shadowOp(p, 5) : kind == 2 ? bodyOp(p, 5) : strokeOp(p, 5);
+  if (data[1].x > 0.5) color *= shapeCoverage(p, readShape(2));
+  outColor = color;
+}`;
+
+function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
+  const vertex = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
+  const fragment = compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+  if (vertex === null || fragment === null) {
+    gl.deleteShader(vertex);
+    gl.deleteShader(fragment);
+    return { ok: false, reason: 'compile-failed' };
+  }
+  const program = gl.createProgram();
+  const buffer = gl.createBuffer();
+  gl.attachShader(program, vertex);
+  gl.attachShader(program, fragment);
+  gl.linkProgram(program);
+  return {
+    ok: true,
+    program: {
+      program,
+      buffer,
+      uniforms: {
+        canvasSize: gl.getUniformLocation(program, 'uCanvasSize'),
+        scale: gl.getUniformLocation(program, 'uScale'),
+        speckleShift: gl.getUniformLocation(program, 'uSpeckleShift'),
+        bounds: gl.getUniformLocation(program, 'uBounds'),
+        grain: gl.getUniformLocation(program, 'uGrain'),
+        speckle: gl.getUniformLocation(program, 'uSpeckle'),
+      },
+    },
+  };
+}
+
+function linkStatus(gl: WebGL2RenderingContext, program: CanvasProgram): LinkStatus {
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  if (parallel !== null && gl.getProgramParameter(program.program, parallel.COMPLETION_STATUS_KHR) === false) {
+    return 'pending';
+  }
+  if (gl.getProgramParameter(program.program, gl.LINK_STATUS) !== true) return 'failed';
+  bindOpBlock(gl, program);
+  return 'linked';
+}
+
+function drawOps(
+  gl: WebGL2RenderingContext,
+  program: CanvasProgram,
+  ops: readonly PackedOp[],
+  target: CanvasTarget,
+  tiles: TileLookup
+): void {
+  const alignment = Math.max(VECTOR_BYTES, Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)));
+  const offsets = blockOffsets(ops, alignment);
+  const upload = new Float32Array((offsets.total + OP_BLOCK_BYTES) / Float32Array.BYTES_PER_ELEMENT);
+  ops.forEach((op, index) => upload.set(op.data, offsets.starts[index] / Float32Array.BYTES_PER_ELEMENT));
+  gl.useProgram(program.program);
+  gl.bindBuffer(gl.UNIFORM_BUFFER, program.buffer);
+  gl.bufferData(gl.UNIFORM_BUFFER, upload, gl.STREAM_DRAW);
+  gl.uniform2f(program.uniforms.canvasSize, target.width, target.height);
+  gl.uniform1f(program.uniforms.scale, target.scale);
+  gl.uniform1f(program.uniforms.speckleShift, target.speckleShift);
+  gl.uniform1i(program.uniforms.grain, GRAIN_UNIT);
+  gl.uniform1i(program.uniforms.speckle, SPECKLE_UNIT);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  ops.forEach((op, index) => {
+    const tile = op.tile === null ? null : tiles(op.tile);
+    if (op.tile !== null && tile === null) return;
+    if (tile !== null) {
+      gl.activeTexture(gl.TEXTURE0 + GRAIN_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, tile.grain);
+      gl.activeTexture(gl.TEXTURE0 + SPECKLE_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, tile.speckle);
+    }
+    const { x, y, width, height } = op.bounds;
+    gl.uniform4f(program.uniforms.bounds, x, y, x + width, y + height);
+    gl.bindBufferRange(gl.UNIFORM_BUFFER, OP_BLOCK_BINDING, program.buffer, offsets.starts[index], OP_BLOCK_BYTES);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, QUAD_VERTICES);
+  });
+}
+
+function compileShader(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(type);
+  if (shader === null) return null;
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  return shader;
+}
+
+function bindOpBlock(gl: WebGL2RenderingContext, program: CanvasProgram): void {
+  const index = gl.getUniformBlockIndex(program.program, OP_BLOCK);
+  gl.uniformBlockBinding(program.program, index, OP_BLOCK_BINDING);
+}
+
+function blockOffsets(ops: readonly PackedOp[], alignment: number): { starts: number[]; total: number } {
+  const starts: number[] = [];
+  let total = 0;
+  for (const op of ops) {
+    starts.push(total);
+    total += Math.ceil(op.data.byteLength / alignment) * alignment;
+  }
+  return { starts, total };
+}
+
+export { createCanvasProgram, drawOps, GRAIN_RANGE, linkStatus };
+export type { CanvasProgram, CanvasTarget, GrainTextures, LinkStatus, ProgramResult, TileLookup };

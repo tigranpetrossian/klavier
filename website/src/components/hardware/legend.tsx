@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { classNames } from './class-names';
-import './lighting.css';
+import './surface.css';
 import './legend.css';
 
 type LegendTone = 'ink' | 'dim';

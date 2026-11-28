@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { lightField, type LightField } from '../light-model';
+import { LIGHT_RIG, resolveRig } from '../light-rig';
+import { RECESS_MATERIAL, SCREEN_MATERIAL } from '../materials';
+import type { Shape } from '../paint-ops';
+import { paintLifted } from './lifted-painter';
+
+const BOX: Shape = { x: 0, y: 0, width: 290, height: 140, radii: [9, 9, 9, 9], rotation: 0 };
+
+describe('paintLifted', () => {
+  it('draws the pixel grid only on screens that show it', () => {
+    const scene = { light: field(), screen: SCREEN_MATERIAL, recess: RECESS_MATERIAL };
+    const [withGrid] = paintLifted(BOX, { kind: 'glass', grid: true }, scene);
+    const [withoutGrid] = paintLifted(BOX, { kind: 'glass', grid: false }, scene);
+    const layers = (op: typeof withGrid) => (op?.kind === 'body' ? op.layers.length : 0);
+    expect(layers(withGrid) - layers(withoutGrid)).toBe(2);
+  });
+
+  it('casts the popup shadow away from the light', () => {
+    const [shadow] = paintLifted(
+      BOX,
+      { kind: 'popup' },
+      { light: field(), screen: SCREEN_MATERIAL, recess: RECESS_MATERIAL }
+    );
+    const drops = shadow?.kind === 'shadow' ? shadow.layers.slice(1) : [];
+    expect(drops).toHaveLength(3);
+    for (const drop of drops) expect(drop.offset[1]).toBeGreaterThan(0);
+  });
+});
+
+function field(): LightField {
+  const resolved = lightField(resolveRig(LIGHT_RIG));
+  if (resolved === null) throw new Error('unreadable rig');
+  return resolved;
+}

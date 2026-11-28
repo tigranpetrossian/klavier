@@ -1,7 +1,10 @@
 'use client';
 
+import { useEffect } from 'react';
 import { TunableRow } from './tunable-rows';
 import { SECTIONS, type RowSpec, type SectionSpec } from './tunable-sections';
+import { remeasureCanvases } from '@/components/hardware/canvas/canvas-registry';
+import { useTunables } from '@/lib/tuner/react';
 import { Panel, Section } from '@/lib/tuner/ui';
 
 export function TunerPanel() {
@@ -16,6 +19,7 @@ export function TunerPanel() {
           <Panel.Close />
         </Panel.Header>
         <Panel.Body>
+          <CanvasMeasurements />
           {SECTIONS.map((section, index) => (
             <TunableSection key={index} section={section} />
           ))}
@@ -27,6 +31,12 @@ export function TunerPanel() {
       </Panel.Drawer>
     </Panel.Root>
   );
+}
+
+function CanvasMeasurements() {
+  const tunables = useTunables();
+  useEffect(() => remeasureCanvases(), [tunables]);
+  return null;
 }
 
 function TunableSection({ section }: { section: SectionSpec }) {
@@ -47,5 +57,7 @@ function TunableSection({ section }: { section: SectionSpec }) {
 }
 
 function rowKey(row: RowSpec): string {
-  return row.kind === 'constant' ? row.id : row.name;
+  if (row.kind === 'constant') return row.id;
+  if (row.kind === 'field') return `${row.id}:${row.path.join('.')}`;
+  return row.name;
 }

@@ -30,7 +30,7 @@
   z-index: 1;
   color: var(--ink-color);
   white-space: nowrap;
-  text-shadow: calc(var(--shade-x) * 0.5px) calc(var(--shade-y) * 0.5px) 0.5px var(--shadow-4);
+  text-shadow: calc(var(--shade-x) * 0.5px) calc(var(--shade-y) * 0.5px) 0.5px var(--glyph-shadow);
   user-select: none;
 }
 

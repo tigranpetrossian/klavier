@@ -4,9 +4,9 @@ import { Select } from '@base-ui/react/select';
 import type { ReactNode } from 'react';
 import { classNames } from './class-names';
 import { Lamp } from './lamp';
-import './lighting.css';
+import { LiftedCanvas } from './canvas/lifted-canvas';
+import { useCanvasPart } from './canvas/use-canvas-part';
 import './surface.css';
-import './recess.css';
 import './legend.css';
 import './key.css';
 import './screen.css';
@@ -15,6 +15,12 @@ import './selector.css';
 type ChevronDirection = 'left' | 'right' | 'down';
 
 const CHEVRON_ROTATION: Record<ChevronDirection, number> = { down: 0, left: 90, right: -90 };
+const DISPLAY_PART = { kind: 'screen', window: 'glass' } as const;
+const GLASS_PART = { kind: 'glass' } as const;
+const GLASS_OVERLAY = { kind: 'glass', grid: true } as const;
+const POPUP_PART = { kind: 'popup' } as const;
+const POPUP_REACH = 96;
+const STEP_PART = { kind: 'key', shape: 'square', latched: false, segment: null } as const;
 
 type SelectorOption<T extends string> = { value: T; label: string };
 
@@ -29,6 +35,8 @@ type SelectorProps<T extends string> = {
 
 function Selector<T extends string>(props: SelectorProps<T>) {
   const { value, onValueChange, options, disabled, className } = props;
+  const { root: displayRef } = useCanvasPart(DISPLAY_PART);
+  const { root: glassRef } = useCanvasPart(GLASS_PART);
   const select = (next: T | null) => {
     if (next !== null) onValueChange(next);
   };
@@ -42,27 +50,30 @@ function Selector<T extends string>(props: SelectorProps<T>) {
         <Chevron direction="left" />
       </StepButton>
       <Select.Root items={options} value={value} disabled={disabled} onValueChange={select}>
-        <Select.Trigger className="hw-Screen hw-Recess hw-SelectorDisplay" aria-label={props['aria-label']}>
-          <span className="hw-ScreenGlass">
+        <Select.Trigger ref={displayRef} className="hw-Screen hw-SelectorDisplay" aria-label={props['aria-label']}>
+          <span ref={glassRef} className="hw-ScreenGlass">
             <span className="hw-SelectorReadout hw-LegendType">
               <Select.Value className="hw-SelectorValue" />
               <Select.Icon className="hw-SelectorIcon">
                 <Chevron direction="down" />
               </Select.Icon>
             </span>
+            <LiftedCanvas part={GLASS_OVERLAY} className="hw-LiftedCanvas hw-ScreenOverlay" />
           </span>
         </Select.Trigger>
         <Select.Portal>
           <Select.Positioner className="hw-SelectorPositioner" sideOffset={8} alignItemWithTrigger={false}>
             <Select.Popup className="hw-SelectorPopup">
-              <Select.List>
-                {options.map((option) => (
-                  <Select.Item key={option.value} value={option.value} className="hw-SelectorItem hw-LegendType">
-                    <Lamp shape="round" on={option.value === value} />
-                    <Select.ItemText>{option.label}</Select.ItemText>
-                  </Select.Item>
-                ))}
-              </Select.List>
+              <LiftedCanvas part={POPUP_PART} overflow={POPUP_REACH} className="hw-LiftedCanvas hw-SelectorPopupCanvas">
+                <Select.List>
+                  {options.map((option) => (
+                    <Select.Item key={option.value} value={option.value} className="hw-SelectorItem hw-LegendType">
+                      <Lamp shape="round" on={option.value === value} />
+                      <Select.ItemText>{option.label}</Select.ItemText>
+                    </Select.Item>
+                  ))}
+                </Select.List>
+              </LiftedCanvas>
             </Select.Popup>
           </Select.Positioner>
         </Select.Portal>
@@ -77,10 +88,12 @@ function Selector<T extends string>(props: SelectorProps<T>) {
 type StepButtonProps = { label: string; disabled?: boolean; onPress(): void; children: ReactNode };
 
 function StepButton({ label, disabled, onPress, children }: StepButtonProps) {
+  const { root } = useCanvasPart(STEP_PART);
   return (
     <button
+      ref={root}
       type="button"
-      className="hw-Key hw-Recess hw-LegendType"
+      className="hw-Key hw-LegendType"
       data-shape="square"
       aria-label={label}
       disabled={disabled}

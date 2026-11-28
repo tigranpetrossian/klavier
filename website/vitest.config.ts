@@ -30,6 +30,14 @@ export default defineConfig({
       },
       {
         extends: true,
+        test: {
+          name: 'canvas',
+          environment: 'node',
+          include: ['src/components/**/*.test.ts'],
+        },
+      },
+      {
+        extends: true,
         plugins: [tunerTransformPlugin(), declarationsEndpointPlugin()],
         test: {
           name: 'browser',

@@ -1,5 +1,7 @@
+'use client';
+
 import { classNames } from './class-names';
-import './lighting.css';
+import { useCanvasPart } from './canvas/use-canvas-part';
 import './lamp.css';
 
 type LampShape = 'pill' | 'round';
@@ -11,8 +13,15 @@ type LampProps = {
 };
 
 function Lamp({ on = false, shape = 'pill', className }: LampProps) {
+  const { root } = useCanvasPart({ kind: 'lamp', shape, on });
   return (
-    <span aria-hidden data-on={on ? '' : undefined} data-shape={shape} className={classNames('hw-Lamp', className)} />
+    <span
+      ref={root}
+      aria-hidden
+      data-on={on ? '' : undefined}
+      data-shape={shape}
+      className={classNames('hw-Lamp', className)}
+    />
   );
 }
 

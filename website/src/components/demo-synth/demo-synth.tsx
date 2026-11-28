@@ -16,6 +16,7 @@ import { Selector, type SelectorOption } from '@/components/hardware/selector';
 import { Slider } from '@/components/hardware/slider';
 import { Surface } from '@/components/hardware/surface';
 import { Toggle } from '@/components/hardware/toggle';
+import { useCanvasPart } from '@/components/hardware/canvas/use-canvas-part';
 import { Klavier } from '@/components/klavier';
 import './demo-synth.css';
 
@@ -26,6 +27,7 @@ type MacroId = 'a' | 'b' | 'c' | 'd';
 const LARGE_KNOB_SIZE = 88;
 const SMALL_KNOB_SIZE = 44;
 const TUNE_LENGTH = 220;
+const KEY_BAY_PART = { kind: 'key-bay' } as const;
 
 const INSTRUMENTS: readonly SelectorOption<Instrument>[] = [
   { value: 'grand', label: 'grand piano' },
@@ -198,7 +200,7 @@ function DemoSynth() {
             <Legend>sustain</Legend>
           </div>
         </div>
-        <div className="demo-KeyBay hw-Recess">
+        <KeyBay>
           <Klavier
             className="demo-Keyboard"
             computerKeyboard="global"
@@ -206,9 +208,18 @@ function DemoSynth() {
             onNoteOn={() => setHeldNotes((count) => count + 1)}
             onNoteOff={() => setHeldNotes((count) => Math.max(0, count - 1))}
           />
-        </div>
+        </KeyBay>
       </div>
     </Surface>
+  );
+}
+
+function KeyBay({ children }: { children: ReactNode }) {
+  const { root } = useCanvasPart(KEY_BAY_PART);
+  return (
+    <div ref={root} className="demo-KeyBay">
+      {children}
+    </div>
   );
 }
 

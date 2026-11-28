@@ -1,0 +1,120 @@
+.hw-Canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+[data-canvas='ready'] > .hw-Canvas {
+  visibility: visible;
+}
+
+.hw-CanvasRoot {
+  transition: opacity 300ms cubic-bezier(0, 0.5, 0.25, 1);
+}
+
+.hw-CanvasRoot[data-canvas='pending'] {
+  opacity: 0;
+}
+
+.hw-LiftedCanvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.hw-LiftedCanvas:not([data-canvas='ready']),
+:is([data-canvas='pending'], [data-canvas='unavailable']) .hw-LiftedCanvas {
+  visibility: hidden;
+}
+
+[data-canvas]:not([data-canvas='ready'])
+  :is(.hw-Surface, .hw-Key, .hw-Knob, .hw-SliderThumb, .hw-Screen, .hw-Segmented, .hw-SliderSlot) {
+  box-shadow: inset 0 0 0 1px var(--flat-edge);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-Surface {
+  background: var(--flat-surface);
+}
+
+[data-canvas]:not([data-canvas='ready']) :is(.hw-Screen, .hw-Segmented, .hw-SliderSlot, .hw-Rule) {
+  background: var(--flat-recess);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-ScreenGlass {
+  background: var(--flat-screen);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-Key {
+  background: var(--flat-key);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-Knob {
+  background: var(--flat-knob);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-SliderThumb {
+  background: var(--flat-slider);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-SliderTick::before,
+[data-canvas]:not([data-canvas='ready']) .hw-SliderTick::after {
+  background: var(--ink-color);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-Lamp {
+  background: var(--flat-lamp);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-Lamp[data-on] {
+  background: var(--lamp-color);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-MeterSegment[data-lit] {
+  background: var(--flat-meter-signal);
+}
+
+[data-canvas]:not([data-canvas='ready']) .hw-MeterSegment[data-lit][data-zone='peak'] {
+  background: var(--flat-meter-peak);
+}
+
+@media (forced-colors: active) {
+  .hw-Canvas,
+  .hw-LiftedCanvas {
+    display: none;
+  }
+
+  :is(.hw-Surface, .hw-Screen, .hw-Segmented, .hw-SliderSlot) {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .hw-Lamp,
+  .hw-MeterSegment,
+  .hw-Rule,
+  .hw-SliderTick::before,
+  .hw-SliderTick::after {
+    forced-color-adjust: none;
+  }
+
+  .hw-Lamp {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .hw-Lamp[data-on],
+  .hw-MeterSegment[data-lit] {
+    outline-color: Highlight;
+    background: Highlight;
+  }
+
+  .hw-Rule,
+  .hw-SliderTick::before,
+  .hw-SliderTick::after {
+    background: CanvasText;
+  }
+}

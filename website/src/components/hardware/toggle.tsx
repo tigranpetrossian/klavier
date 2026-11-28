@@ -4,9 +4,8 @@ import { Toggle as BaseToggle } from '@base-ui/react/toggle';
 import type { ReactNode } from 'react';
 import { classNames } from './class-names';
 import { Lamp } from './lamp';
-import './lighting.css';
+import { useCanvasPart } from './canvas/use-canvas-part';
 import './surface.css';
-import './recess.css';
 import './legend.css';
 import './key.css';
 
@@ -25,9 +24,11 @@ type ToggleProps = {
 
 function Toggle(props: ToggleProps) {
   const { pressed, onPressedChange, shape = 'rect', lamp = true, disabled, children, className } = props;
+  const { root } = useCanvasPart({ kind: 'key', shape, latched: pressed, segment: null });
   return (
     <BaseToggle
-      className={classNames('hw-Key hw-Recess hw-LegendType', className)}
+      ref={root}
+      className={classNames('hw-Key hw-LegendType', className)}
       data-shape={shape}
       aria-label={props['aria-label']}
       pressed={pressed}

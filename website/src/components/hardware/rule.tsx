@@ -1,9 +1,12 @@
+'use client';
+
 import { Separator } from '@base-ui/react/separator';
 import { classNames } from './class-names';
-import './lighting.css';
+import { useCanvasPart } from './canvas/use-canvas-part';
 import './surface.css';
-import './recess.css';
 import './rule.css';
+
+const RULE_PART = { kind: 'rule' } as const;
 
 type RuleProps = {
   orientation?: 'horizontal' | 'vertical';
@@ -11,7 +14,8 @@ type RuleProps = {
 };
 
 function Rule({ orientation = 'horizontal', className }: RuleProps) {
-  return <Separator orientation={orientation} className={classNames('hw-Rule hw-Recess', className)} />;
+  const { root } = useCanvasPart(RULE_PART);
+  return <Separator ref={root} orientation={orientation} className={classNames('hw-Rule', className)} />;
 }
 
 export { Rule };
