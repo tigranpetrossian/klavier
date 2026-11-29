@@ -175,7 +175,7 @@ function paintScene({ host, registry }: KitCanvasParts, state: KitCanvasState): 
   for (const part of measured) {
     const goal = motionGoal(part, settings.materials);
     if (goal === null) continue;
-    const next = retarget(state.motions.get(part.id), goal.target, now, goal.animation);
+    const next = retarget(state.motions.get(part.id), goal.target, now, goal.tween);
     state.motions.set(part.id, next);
     motion.set(part.id, motionValue(next, now));
     moving ||= isMoving(next, now);

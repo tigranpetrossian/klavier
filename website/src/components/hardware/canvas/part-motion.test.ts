@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isMoving, motionValue, retarget } from './part-motion';
-import type { Animation } from '@/lib/tuner/animation';
+import { isMoving, motionValue, retarget, type Tween } from './part-motion';
 
-const LINEAR: Animation = { type: 'easing', duration: 100, bezier: [0, 0, 1, 1], delay: 0 };
+const LINEAR: Tween = { duration: 100, easing: [0, 0, 1, 1] };
 
 describe('part motion', () => {
   it('starts at rest on its first target', () => {

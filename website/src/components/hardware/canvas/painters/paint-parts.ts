@@ -3,6 +3,7 @@ import type { LightField } from '../light-model';
 import type { KitMaterials, RecessResponse } from '../materials';
 import type { PaintOp } from '../paint-ops';
 import type { MeasuredPart } from '../canvas-registry';
+import type { Tween } from '../part-motion';
 import { paintBackdrop } from './backdrop-painter';
 import { paintGlass } from './glass-painter';
 import { paintKey } from './key-painter';
@@ -13,12 +14,11 @@ import { paintRecess, type Recess, type RecessBody } from './recess-painter';
 import { paintSegmented } from './segmented-painter';
 import { paintStrips, paintThumb, paintTick } from './slider-painter';
 import { paintSurface } from './surface-painter';
-import type { Animation } from '@/lib/tuner/animation';
 
 const FLAT_FLOOR: RecessBody = { floor: 'flat', reach: null };
 const SLOT_FLOOR: RecessBody = { floor: 'gradient', reach: 1 };
 const BEZEL_FLOOR: RecessBody = { floor: 'gradient', reach: null };
-const INSTANT: Animation = { type: 'easing', duration: 0, bezier: [0, 0, 1, 1], delay: 0 };
+const INSTANT: Tween = { duration: 0, easing: [0, 0, 1, 1] };
 
 type CanvasScene = {
   readonly light: LightField;
@@ -27,7 +27,7 @@ type CanvasScene = {
   readonly motion: ReadonlyMap<number, number>;
 };
 
-type MotionGoal = { readonly target: number; readonly animation: Animation };
+type MotionGoal = { readonly target: number; readonly tween: Tween };
 
 type PartTree = ReadonlyMap<number | null, readonly MeasuredPart[]>;
 
@@ -38,13 +38,13 @@ function paintParts(parts: readonly MeasuredPart[], scene: CanvasScene): PaintOp
 
 function motionGoal(measured: MeasuredPart, materials: KitMaterials): MotionGoal | null {
   const { part } = measured;
-  if (part.kind === 'key') return { target: keyDepth(measured, materials), animation: materials.key.pressMotion };
-  if (part.kind === 'lamp') return { target: part.on ? 1 : 0, animation: materials.lamp.fadeMotion };
+  if (part.kind === 'key') return { target: keyDepth(measured, materials), tween: materials.key.pressMotion };
+  if (part.kind === 'lamp') return { target: part.on ? 1 : 0, tween: materials.lamp.fadeMotion };
   if (part.kind === 'meter-segment') {
-    return { target: part.lit ? 1 : 0, animation: part.lit ? INSTANT : materials.meter.releaseMotion };
+    return { target: part.lit ? 1 : 0, tween: part.lit ? INSTANT : materials.meter.releaseMotion };
   }
   if (part.kind === 'slider-strips' && part.meter !== null) {
-    return { target: part.meter, animation: materials.slider.meterMotion };
+    return { target: part.meter, tween: materials.slider.meterMotion };
   }
   return null;
 }

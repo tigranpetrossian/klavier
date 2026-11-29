@@ -1,21 +1,41 @@
-import { animationDuration, animationProgress, type Animation } from '@/lib/tuner/animation';
+import bezierEasing from 'bezier-easing';
 
-type Motion = { readonly from: number; readonly to: number; readonly start: number; readonly animation: Animation };
+type CubicBezier = readonly [x1: number, y1: number, x2: number, y2: number];
+
+type Tween = { readonly duration: number; readonly easing: CubicBezier };
+
+type Easing = (progress: number) => number;
+
+type Motion = {
+  readonly from: number;
+  readonly to: number;
+  readonly start: number;
+  readonly duration: number;
+  readonly ease: Easing;
+};
 
 function motionValue(motion: Motion, now: number): number {
-  const elapsed = now - motion.start - motion.animation.delay;
-  return motion.from + (motion.to - motion.from) * animationProgress(motion.animation, elapsed);
+  return motion.from + (motion.to - motion.from) * easedProgress(motion, now - motion.start);
 }
 
-function retarget(motion: Motion | undefined, to: number, now: number, animation: Animation): Motion {
-  if (motion === undefined) return { from: to, to, start: now, animation };
+function retarget(motion: Motion | undefined, to: number, now: number, tween: Tween): Motion {
+  if (motion === undefined) return startMotion(to, to, now, tween);
   if (motion.to === to) return motion;
-  return { from: motionValue(motion, now), to, start: now, animation };
+  return startMotion(motionValue(motion, now), to, now, tween);
 }
 
 function isMoving(motion: Motion, now: number): boolean {
-  return motion.from !== motion.to && now - motion.start < animationDuration(motion.animation) + motion.animation.delay;
+  return motion.from !== motion.to && now - motion.start < motion.duration;
+}
+
+function startMotion(from: number, to: number, start: number, { duration, easing }: Tween): Motion {
+  return { from, to, start, duration, ease: bezierEasing(...easing) };
+}
+
+function easedProgress(motion: Motion, elapsed: number): number {
+  if (elapsed >= motion.duration) return 1;
+  return elapsed <= 0 ? 0 : motion.ease(elapsed / motion.duration);
 }
 
 export { isMoving, motionValue, retarget };
-export type { Motion };
+export type { CubicBezier, Motion, Tween };

@@ -1,4 +1,4 @@
-import type { Animation } from '@/lib/tuner/animation';
+import type { Tween } from './part-motion';
 import { tunable, type Color } from '@/lib/tuner/tunable';
 
 type Response = { drop: number; shadow: number; highlight: number };
@@ -55,7 +55,7 @@ type KeyMaterial = {
   pressedShade: number;
   heldDepth: number;
   hole: RecessResponse;
-  pressMotion: Animation;
+  pressMotion: Tween;
   grain: Grain;
 };
 
@@ -90,7 +90,7 @@ type SliderMaterial = {
   tickOpacity: number;
   stripWidth: number;
   slot: RecessResponse;
-  meterMotion: Animation;
+  meterMotion: Tween;
   grain: Grain;
 };
 
@@ -104,9 +104,9 @@ type ScreenMaterial = {
   grain: Grain;
 };
 
-type MeterMaterial = { signal: Color; peak: Color; offOpacity: number; releaseMotion: Animation; grain: Grain };
+type MeterMaterial = { signal: Color; peak: Color; offOpacity: number; releaseMotion: Tween; grain: Grain };
 
-type LampMaterial = { housing: Color; fadeMotion: Animation; grain: Grain };
+type LampMaterial = { housing: Color; fadeMotion: Tween; grain: Grain };
 
 type KitMaterials = {
   readonly backdrop: BackdropMaterial;
@@ -205,7 +205,7 @@ const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
   pressedShade: 0.1,
   heldDepth: 1.6,
   hole: { depth: 1, highlight: 0.6, shadow: 1, softness: 0.2 },
-  pressMotion: { type: 'easing', duration: 90, bezier: [0, 0, 0.58, 1], delay: 0 },
+  pressMotion: { duration: 90, easing: [0, 0, 0.58, 1] },
   grain: {
     amount: 0,
     size: 512,
@@ -254,7 +254,7 @@ const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
   tickOpacity: 0.75,
   stripWidth: 2,
   slot: { depth: 1, highlight: 1, shadow: 1, softness: 1 },
-  meterMotion: { type: 'easing', duration: 60, bezier: [0, 0, 1, 1], delay: 0 },
+  meterMotion: { duration: 60, easing: [0, 0, 1, 1] },
   grain: {
     amount: 0,
     size: 512,
@@ -290,7 +290,7 @@ const METER_MATERIAL = tunable<MeterMaterial>('kit.meter', {
   signal: '#e3ecd4',
   peak: '#ee895e',
   offOpacity: 0.1,
-  releaseMotion: { type: 'easing', duration: 90, bezier: [0, 0, 1, 1], delay: 0 },
+  releaseMotion: { duration: 90, easing: [0, 0, 1, 1] },
   grain: {
     amount: 0,
     size: 512,
@@ -305,7 +305,7 @@ const METER_MATERIAL = tunable<MeterMaterial>('kit.meter', {
 
 const LAMP_MATERIAL = tunable<LampMaterial>('kit.lamp', {
   housing: '#636a6a',
-  fadeMotion: { type: 'easing', duration: 140, bezier: [0, 0, 0.58, 1], delay: 0 },
+  fadeMotion: { duration: 140, easing: [0, 0, 0.58, 1] },
   grain: {
     amount: 0,
     size: 512,
