@@ -46,7 +46,9 @@ type Snapshot = {
   readonly session: SessionState;
 };
 
-type ValueWrite = { readonly id: string; readonly value: unknown };
+export type ValueWrite = { readonly id: string; readonly value: unknown };
+
+type AcceptedWrite = { readonly adapter: ValueAdapter; readonly value: unknown };
 
 type Session = { readonly storage: TuningStorage; starts: number };
 
@@ -96,36 +98,46 @@ export function refreshValues(): void {
   if (shown === null || refreshed.entries !== shown.entries || refreshed.session !== shown.session) notifyLater();
 }
 
-export function setValue(id: string, value: unknown): boolean {
-  const adapter = adapters.get(id);
-  if (!adapter?.editable || !adapter.fits(value)) return false;
-  endPreview(id);
-  const before = effectiveValue(adapter);
-  if (deepEqual(before, value)) return true;
-  commit(recordEdit(history, { id, before: clonePlain(before), after: clonePlain(value) }), [{ id, value }]);
+export function setValues(writes: readonly ValueWrite[]): boolean {
+  const accepted = acceptedWrites(writes);
+  if (accepted === null) return false;
+  endPreviews(writes.map((write) => write.id));
+  const changes = accepted.map(({ adapter, value }) => ({
+    id: adapter.id,
+    before: clonePlain(effectiveValue(adapter)),
+    after: clonePlain(value),
+  }));
+  const changed = changes.filter((change) => !deepEqual(change.before, change.after));
+  if (changed.length > 0) commit(recordEdit(history, changes), changed.map(toAfterWrite));
   return true;
 }
 
-export function previewValue(id: string, value: unknown): boolean {
-  const adapter = adapters.get(id);
-  if (!adapter?.editable || !adapter.fits(value)) return false;
-  const shown = clonePlain(value);
-  previews.set(id, shown);
-  batch(() => adapter.apply(shown));
+export function previewValues(writes: readonly ValueWrite[]): boolean {
+  const accepted = acceptedWrites(writes);
+  if (accepted === null) return false;
+  batch(() => {
+    for (const { adapter, value } of accepted) {
+      const shown = clonePlain(value);
+      previews.set(adapter.id, shown);
+      adapter.apply(shown);
+    }
+  });
   return true;
 }
 
-export function endPreview(id: string): void {
-  const adapter = adapters.get(id);
-  if (!previews.delete(id) || !adapter) return;
-  batch(() => adapter.apply(effectiveValue(adapter)));
+export function endPreviews(ids: readonly string[]): void {
+  const ended = ids.filter((id) => previews.delete(id)).flatMap((id) => adapters.get(id) ?? []);
+  if (ended.length === 0) return;
+  batch(() => {
+    for (const adapter of ended) adapter.apply(effectiveValue(adapter));
+  });
 }
 
-export function resetValue(id: string): boolean {
-  const adapter = adapters.get(id);
-  if (!adapter?.editable) return false;
-  endPreview(id);
-  const changes = overrides.has(id) ? [resetChange(adapter)] : [];
+export function resetValues(ids: readonly string[]): boolean {
+  const reset = ids.map((id) => adapters.get(id));
+  if (!reset.every(isEditable)) return false;
+  endPreviews(ids);
+  const changes = reset.filter((adapter) => overrides.has(adapter.id)).map(resetChange);
   commit(recordStep(history, changes), changes.map(toAfterWrite));
   return true;
 }
@@ -280,6 +292,20 @@ function writeValue(id: string, value: unknown): void {
   const override = clonePlain(value);
   overrides.set(id, override);
   adapter?.apply(override);
+}
+
+function acceptedWrites(writes: readonly ValueWrite[]): readonly AcceptedWrite[] | null {
+  const accepted: AcceptedWrite[] = [];
+  for (const { id, value } of writes) {
+    const adapter = adapters.get(id);
+    if (!isEditable(adapter) || !adapter.fits(value)) return null;
+    accepted.push({ adapter, value });
+  }
+  return accepted;
+}
+
+function isEditable(adapter: ValueAdapter | undefined): adapter is ValueAdapter {
+  return adapter?.editable === true;
 }
 
 function resetChange(adapter: ValueAdapter): ValueChange {

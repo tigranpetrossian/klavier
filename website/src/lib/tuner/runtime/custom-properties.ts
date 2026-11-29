@@ -17,7 +17,7 @@ import { fitsTarget, formOf, referenceTarget, referenceTo, refersTo } from './pr
 import {
   refreshValues,
   registerValues,
-  setValue,
+  setValues,
   unregisterValues,
   type SaveCandidate,
   type ValueAdapter,
@@ -51,13 +51,13 @@ export function startPropertyTuning(): () => void {
 
 export function pointProperty(id: string, target: string): boolean {
   const reference = referenceTo(target);
-  return reference !== null && setValue(id, reference);
+  return reference !== null && setValues([{ id, value: reference }]);
 }
 
 export function detachProperty(id: string): boolean {
   const declaration = model.byId.get(id);
   const detached = declaration && detachedValue(declaration);
-  return typeof detached === 'string' && setValue(id, detached);
+  return typeof detached === 'string' && setValues([{ id, value: detached }]);
 }
 
 export function propertyTargets(id: string): readonly string[] {

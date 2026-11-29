@@ -7,6 +7,9 @@ import tokens from './editing/tokens.css?raw';
 import { CSS_COLOR } from '@/lib/tuner/ui';
 import { useProperty } from '@/lib/tuner/react';
 
+const WAVE_STEPS = 16;
+const WAVE_POINTS = Array.from({ length: WAVE_STEPS + 1 }, (_, step) => step / WAVE_STEPS);
+
 beforeEach(clearPropertyTuning);
 
 test('setting a declaration updates every element that uses it, and reset restores the stylesheet as written', async () => {
@@ -44,6 +47,17 @@ test('an override applies exactly where its declaration did, so a more specific 
   await page.viewport(600, 600);
 
   expect([...wide, rootValue('--gap'), valueOn(competing, '--gap')]).toEqual(['16px', '99px', '50px', '99px']);
+});
+
+test('a value on one line matches a default a formatter spread over several lines', async () => {
+  serveStylesheet(tokens);
+  await renderSession();
+  const wave = await renderProperty('--wave');
+  await expect.poll(() => wave.result.current.entry?.presence).toBe('applied');
+
+  await wave.act(() => wave.result.current.onValueChange(`linear(${WAVE_POINTS.join(', ')})`));
+
+  expect(wave.result.current.changed).toBe(false);
 });
 
 test('an override keeps the priority of the declaration it replaces', async () => {

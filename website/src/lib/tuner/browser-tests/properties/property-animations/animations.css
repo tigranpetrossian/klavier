@@ -1,0 +1,30 @@
+:root {
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-medium: 400ms;
+  --fade-duration: 200ms;
+}
+
+.toast {
+  --toast-duration: 320ms;
+  --toast-timing-function: ease-out;
+  --toast-delay: 0.05s;
+}
+
+.sheet {
+  --sheet-duration: 400ms;
+  --sheet-timing-function: var(--ease-standard);
+}
+
+.fade {
+  --fade-timing-function: ease;
+}
+
+.pop {
+  --pop-duration: 0.6s;
+  --pop-timing-function: ease;
+}
+
+.card {
+  --card-duration: var(--motion-medium);
+  --card-timing-function: ease;
+}

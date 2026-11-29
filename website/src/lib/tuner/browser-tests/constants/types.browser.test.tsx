@@ -92,6 +92,12 @@ test('a constant is not editable through a check its default fails', async () =>
   expect([control.result.current.entry, control.result.current.disabled]).toEqual([null, true]);
 });
 
+test('a constant whose value is null shows null', async () => {
+  const control = await renderHook(() => useTunable('layout.max-width', isAnything, undefined));
+
+  expect([control.result.current.value, control.result.current.disabled]).toEqual([null, false]);
+});
+
 test('without the transform, tunable returns its default', () => {
   expect(tunable('layout.untransformed', { gap: 4 })).toEqual({ gap: 4 });
 });

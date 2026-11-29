@@ -1,22 +1,32 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { Animation } from './animation';
 import { detachProperty, pointProperty, propertyTargets, startPropertyTuning } from './runtime/custom-properties';
 import { propertyId } from './runtime/declaration-model';
 import {
+  animationWrites,
+  defaultAnimation,
+  findPropertyAnimations,
+  propertyAnimationEntries,
+  shownAnimation,
+  type PropertyAnimation,
+} from './runtime/property-animations';
+import {
   closeOpenStep,
-  endPreview,
-  previewValue,
+  endPreviews,
+  previewValues,
   redoStep,
   resetAllValues,
-  resetValue,
+  resetValues,
   saveValues,
   sessionState,
-  setValue,
+  setValues,
   startSession,
   storeEntries,
   storeEntry,
   subscribeToStore,
   undoStep,
   type SessionState,
+  type ValueWrite,
 } from './runtime/session-store';
 import { createBrowserStorage } from './runtime/session-storage';
 import { watchStepBoundaries } from './runtime/step-boundaries';
@@ -58,10 +68,24 @@ export type PropertyControl<T = string> = ValueControl<T> & {
   detach(): boolean;
 };
 
+export type PropertyAnimationControl = ValueControl<Animation> & {
+  id: string;
+  name: string;
+  context: string;
+  entries: readonly PropertyEntry[];
+  delay: boolean;
+};
+
 export type PropertyCodec<T> = {
   empty: T;
   parse(css: string): T | null;
   format(value: T, current: string): string;
+};
+
+export type ConstantCodec<S, T> = {
+  check(value: unknown): value is S;
+  parse(source: S): T | null;
+  format(value: T, current: S): S;
 };
 
 export type PropertyOptions = { context?: string };
@@ -89,9 +113,19 @@ const SERVER_SESSION_STATE: SessionState = {
   saveState: { status: 'idle' },
 };
 
-export function useTunable<T>(id: string, check: (value: unknown) => value is T, fallback: T): ConstantControl<T> {
+export function useTunable<T>(id: string, check: (value: unknown) => value is T, fallback: T): ConstantControl<T>;
+export function useTunable<S, T>(id: string, codec: ConstantCodec<S, T>, fallback: T): ConstantControl<T>;
+export function useTunable<S, T>(
+  id: string,
+  source: ((value: unknown) => value is T) | ConstantCodec<S, T>,
+  fallback: T
+): ConstantControl<T> {
   const entry = useSyncExternalStore(subscribeToStore, () => storeEntry(id), noEntry);
-  return useMemo(() => constantControl(entry, check, fallback), [entry, check, fallback]);
+  return useMemo(
+    () =>
+      typeof source === 'function' ? checkedControl(entry, source, fallback) : codedControl(entry, source, fallback),
+    [entry, source, fallback]
+  );
 }
 
 export function useProperty(name: string, options?: PropertyOptions & { codec?: never }): PropertyControl;
@@ -112,6 +146,11 @@ export function useProperty<T>(
 
 export function useTunables(): readonly TunableEntry[] {
   return useSyncExternalStore(subscribeToStore, storeEntries, () => NO_ENTRIES);
+}
+
+export function usePropertyAnimations(): readonly PropertyAnimationControl[] {
+  const entries = useTunables();
+  return useMemo(() => findPropertyAnimations(entries).map(propertyAnimationControl), [entries]);
 }
 
 export type TuningSessionOptions = { storage?: TuningStorage };
@@ -142,7 +181,7 @@ export function useTuningSession({ storage }: TuningSessionOptions = {}): Tuning
   );
 }
 
-function constantControl<T>(
+function checkedControl<T>(
   entry: TunableEntry | undefined,
   check: (value: unknown) => value is T,
   fallback: T
@@ -150,13 +189,36 @@ function constantControl<T>(
   if (entry?.kind !== 'constant' || !check(entry.value) || !check(entry.defaultValue)) {
     return { ...missingControl(fallback), entry: null };
   }
+  return enabledConstantControl(entry, entry.value, entry.defaultValue, (next) => next);
+}
+
+function codedControl<S, T>(
+  entry: TunableEntry | undefined,
+  codec: ConstantCodec<S, T>,
+  fallback: T
+): ConstantControl<T> {
+  if (entry?.kind !== 'constant') return { ...missingControl(fallback), entry: null };
+  const { value: current, defaultValue } = entry;
+  if (!codec.check(current) || !codec.check(defaultValue)) return { ...missingControl(fallback), entry: null };
+  const value = codec.parse(current) ?? codec.parse(defaultValue) ?? fallback;
+  const write = (next: T) => codec.format(next, current);
+  return enabledConstantControl(entry, value, codec.parse(defaultValue) ?? value, write);
+}
+
+function enabledConstantControl<T>(
+  entry: ConstantEntry,
+  value: T,
+  defaultValue: T,
+  write: (value: T) => unknown
+): ConstantControl<T> {
+  const { id, changed } = entry;
   return {
     entry,
-    value: entry.value,
-    defaultValue: entry.defaultValue,
-    changed: entry.changed,
+    value,
+    defaultValue,
+    changed,
     disabled: false,
-    ...valueHandlers<T>(entry.id, (next) => next),
+    ...valueHandlers<T>([id], (next) => [{ id, value: write(next) }]),
   };
 }
 
@@ -172,10 +234,30 @@ function propertyControl<T>(entry: TunableEntry | undefined, codec: PropertyCode
     defaultValue: codec.parse(entry.defaultValue) ?? value,
     changed,
     disabled: !editable,
-    ...valueHandlers<T>(id, (next) => codec.format(next, entry.value)),
+    ...valueHandlers<T>([id], (next) => [{ id, value: codec.format(next, entry.value) }]),
     targets: propertyTargets(id),
     pointTo: (name) => pointProperty(id, name),
     detach: () => detachProperty(id),
+  };
+}
+
+function propertyAnimationControl(animation: PropertyAnimation): PropertyAnimationControl {
+  const entries = propertyAnimationEntries(animation);
+  const value = shownAnimation(animation);
+  return {
+    id: animation.id,
+    name: animation.name,
+    context: animation.context,
+    entries,
+    value,
+    defaultValue: defaultAnimation(animation),
+    changed: entries.some((entry) => entry.changed),
+    disabled: entries.some((entry) => !entry.editable),
+    delay: animation.delay !== null,
+    ...valueHandlers<Animation>(
+      entries.map((entry) => entry.id),
+      (next) => animationWrites(animation, value, next)
+    ),
   };
 }
 
@@ -185,14 +267,14 @@ function shownValue<T>(entry: PropertyEntry, codec: PropertyCodec<T>): T {
 }
 
 function valueHandlers<T>(
-  id: string,
-  write: (value: T) => unknown
+  ids: readonly string[],
+  writesOf: (value: T) => readonly ValueWrite[]
 ): Pick<ValueControl<T>, 'onValueChange' | 'onPreviewChange' | 'onReset'> {
   return {
-    onValueChange: (next) => setValue(id, write(next)),
-    onPreviewChange: (next) => (next === null ? endPreviewOf(id) : previewValue(id, write(next))),
+    onValueChange: (next) => setValues(writesOf(next)),
+    onPreviewChange: (next) => (next === null ? endPreviewsOf(ids) : previewValues(writesOf(next))),
     onReset: () => {
-      resetValue(id);
+      resetValues(ids);
     },
   };
 }
@@ -209,8 +291,8 @@ function missingControl<T>(fallback: T): ValueControl<T> {
   };
 }
 
-function endPreviewOf(id: string): boolean {
-  endPreview(id);
+function endPreviewsOf(ids: readonly string[]): boolean {
+  endPreviews(ids);
   return true;
 }
 

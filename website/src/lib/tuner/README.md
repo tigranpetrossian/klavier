@@ -4,6 +4,14 @@ A dev-only tool for tuning the website live: constants in code and CSS custom pr
 
 ## Rules
 
+- **Write production code as if the tuner didn't exist.** This is the golden rule. Make no decision in site code for the tuner's sake, and add no code or complexity because the tuner exists. The only exceptions are the touch points the tuner can't work without:
+  - `tunable(id, value)` around a constant
+  - `withTuner` in `next.config.ts`
+  - `<TunerPanelLoader />` in the root layout
+  - the route files in `src/app/api/tuner`
+
+  Site code imports nothing from the tuner except `@/lib/tuner/tunable`.
+
 - **Treat the tuner as a separate library.** It lives in `src/lib/tuner` and will be extracted into its own package. Keep it generic: it must never import from the website or know about its content, pages, components or styles.
 - **Website-specific code lives outside it.** The site's panel is in `src/dev-tools/tuner-panel`, built from the tuner's primitives.
 - **Dev only.** The website loads the panel through a dynamic import behind `process.env.NODE_ENV === 'development'`, so production builds never bundle it. Keep it that way.
@@ -21,14 +29,18 @@ export const GAP = tunable('layout.gap', 16);
 
 CSS custom properties need no marker. Every declaration in the site's stylesheets is tunable.
 
+A value stays in the site's own format. The site never shapes a value for the tuner or converts it with tuner helpers. When a field edits a value in another form, such as an animation, the site's panel adapts it with a codec.
+
 ### `@/lib/tuner/react`
 
 - `useTuningSession({ storage })` starts the tuner while mounted. It returns `undo`, `redo`, `commitUndo`, `resetAll`, `save`, plus `undoIds`, `redoIds`, `changedCount` and `saveState`. `storage` defaults to `createBrowserStorage()`. `Panel.Root` calls it.
 - `useTunable(id, check, fallback)` reads and edits one constant.
+- `useTunable(id, codec, fallback)` reads and edits one constant through a `ConstantCodec`.
 - `useProperty(name, { context, codec })` reads and edits one custom property. `context` defaults to `:root`. Without a `codec`, the value is the declaration's CSS text.
+- `usePropertyAnimations()` lists every animation declared with custom properties. See [Animations](#animations).
 - `useTunables()` lists every tunable value.
 
-Both hooks return a control whose props are a field's props: `value`, `defaultValue`, `changed`, `disabled`, `onValueChange(value)`, `onPreviewChange(value | null)` and `onReset()`. Spread it into a field and a `ResetButton`. The raw entry is under `entry`. A property control also has `targets`, `pointTo(name)` and `detach()`.
+`useTunable` and `useProperty` return a control whose props are a field's props: `value`, `defaultValue`, `changed`, `disabled`, `onValueChange(value)`, `onPreviewChange(value | null)` and `onReset()`. Spread it into a field and a `ResetButton`. The raw entry is under `entry`. A property control also has `targets`, `pointTo(name)` and `detach()`.
 
 ```tsx
 const PX = cssNumber('px');
@@ -50,36 +62,91 @@ Fields know nothing about undo. The session groups edits into steps at input bou
 - An edit a field makes as it loses focus closes its own step. A value typed and committed by a click elsewhere stays apart from the edit that click makes.
 - Leaving the page closes the open step.
 - Nothing else does: not pointerup, keyup, focus or a pause. A change a field makes on release joins its drag.
-- An edit of another value always starts a new step. `commitUndo()` closes the open step for edits made from code.
+- An edit of another value, or of another set of values, always starts a new step. An animation of several custom properties is one set. `commitUndo()` closes the open step for edits made from code.
+
+A `ConstantCodec<S, T>` maps a constant of the site's type `S` to the value `T` of a field. Keep it in a module constant, like a property codec.
+
+- `check(value)`: whether a value is an `S`. A constant whose value or default fails it gets a disabled control.
+- `parse(source)`: the field's value, or `null` when it can't be read. The control shows the first of the value and the default that it reads, or the `fallback`.
+- `format(value, current)`: the constant written for `value`. `current` is the constant now, so a codec keeps what the field doesn't edit. The tuner rejects a value that doesn't fit the constant's type.
+
+### Animations
+
+The site animates however it likes, and declares each animation in its own format. The tuner edits it with `AnimationField` through an `Animation`, the editor's model, which the panel maps to and from the site's format.
+
+**Constants.** Write a `ConstantCodec` for the site's format. Make the constant's type hold every shape the codec writes, since the tuner only writes values that fit it. Pass `types` and `delay={false}` to the field when the format can't hold every type or a delay.
+
+```ts
+// site code
+type CardTransition =
+  | { type: 'spring'; stiffness: number; damping: number; mass: number; delay: number }
+  | { type: 'tween'; duration: number; ease: [number, number, number, number]; delay: number };
+
+export const CARD = tunable<CardTransition>('card.enter', {
+  type: 'spring',
+  stiffness: 400,
+  damping: 30,
+  mass: 1,
+  delay: 0,
+});
+```
+
+```tsx
+// the site's panel
+const MOTION: ConstantCodec<CardTransition, Animation> = {
+  check: isCardTransition,
+  parse: (transition) => /* the Animation it plays */,
+  format: (animation) => /* the CardTransition that plays it */,
+};
+
+const card = useTunable('card.enter', MOTION, FALLBACK);
+<AnimationField {...card} label="Card" types={['easing', 'spring']} />;
+```
+
+A codec for CSS-like timing, such as the options of the Web Animations API, reads and writes an `AnimationTiming` (`{ duration, easing, delay }`, in milliseconds) with `animationFromTiming` and `timingFromAnimation`.
+
+**Custom properties.** A `--name-duration` and a `--name-timing-function` declared in the same rule, with the same selector and conditions, are one animation named `--name`. A `--name-delay` there is its delay. Use them anywhere, such as in `transition` or `animation`.
+
+```css
+.toast {
+  --toast-duration: 320ms;
+  --toast-timing-function: ease-out;
+  --toast-delay: 0ms;
+  transition: translate var(--toast-duration) var(--toast-timing-function) var(--toast-delay);
+}
+```
+
+`usePropertyAnimations()` returns a control for each, with its `id`, `name`, `context`, `entries` and whether it has a `delay`. Spread it into a field:
+
+```tsx
+const animations = usePropertyAnimations();
+return animations.map((animation) => <AnimationField key={animation.id} {...animation} label={animation.name} />);
+```
+
+- An edit writes each property whose value it changes, as one step, and keeps the others as written, references included.
+- Its value reads each property like a codec: the declaration's value, its resolution, then its default. Its default reads the default first. A timing function it can't read, such as `steps()`, shows as `ease`.
+- Durations and delays are written in the unit they were declared in, `ms` or `s`.
 
 ### `@/lib/tuner/animation`
 
-Safe to import from site code: it has no UI and no runtime.
+The editor's model and the conversions codecs use. It has no UI. Site code never imports it.
 
 ```ts
 type Animation =
   | { type: 'spring'; stiffness: number; damping: number; mass: number; delay: number }
   | { type: 'time'; duration: number; bounce: number; delay: number }
   | { type: 'easing'; duration: number; bezier: [number, number, number, number]; delay: number };
-
-export const ENTER_ANIMATION = tunable<Animation>('page.enter', {
-  type: 'spring',
-  stiffness: 112,
-  damping: 24,
-  mass: 1,
-  delay: 0,
-});
-element.style.transition = animationTransition(ENTER_ANIMATION, 'opacity');
 ```
 
 Times are in milliseconds. `time` is a spring given by a duration and a bounce (0 to 1), the way Motion's `visualDuration` and `bounce` give one: without bounce it is about 97% of the way after its duration. A spring settles once it stays within 0.5% of its end, however long that takes. A spring whose stiffness, damping or mass is 0 or less never settles, so it doesn't animate.
 
-- `isAnimation(value)`: the check for `useTunable`.
-- `animationTransition(animation, property = 'all')`: a CSS `transition` value. Springs become a `linear()` curve that runs until they settle.
-- `animationEasing(animation)`, `animationDuration(animation)`: the timing function and duration of that transition.
+- `timingFromAnimation(animation)`: the `AnimationTiming` that plays it. An easing is its `cubic-bezier()`, or the keyword with that curve. A spring runs until it settles along a `linear()` curve that keeps every peak. Times are rounded to whole milliseconds.
+- `animationFromTiming(timing)`: the animation a timing plays, or `null` when it can't be read. It reads keywords, `cubic-bezier()` and `linear()` springs. A timing written by `timingFromAnimation` in this page reads back as the animation that wrote it, with the timing's delay. Any other `linear()` spring reads as a spring of mass 1 with the same motion.
+- `isAnimation(value)`: whether a value is an `Animation`.
+- `animationDuration(animation)`: how long it runs, until a spring settles.
 - `animationProgress(animation, ms)`: progress `ms` after the start. It is 0 before the start and 1 once the duration has passed.
 - `summarizeAnimation(animation)`: `Spring · 112 | 24 | 1`, `Duration · 200ms | 0.15`, `Ease · cubic-bezier(.17,.67,.83,.67)`, plus ` · 80ms delay` when there is a delay.
-- `sampleAnimation(animation, count)`: progress at `count` even steps of the duration, or at more steps when a spring oscillates too fast for `count` to follow it. `animationEasing` samples the same way, so a `linear()` curve keeps every peak.
+- `sampleAnimation(animation, count)`: progress at `count` even steps of the duration, or at more steps when a spring oscillates too fast for `count` to follow it.
 - `convertAnimation(animation, type)`: the closest animation of another type.
 
 ### `@/lib/tuner/ui`
@@ -183,9 +250,10 @@ const axes = {
 
 #### `AnimationField`
 
-A toggle with an icon, the label and `summarizeAnimation(value)`. It opens an editor beside the panel: Easing, Time and Spring tabs, the curve in a 256 by 128 box with its settle time, and a field per number. Props: `label`, `value: Animation`, `onValueChange`, `defaultValue` (a double click on a thumb resets that number to it), `icon`, `disabled`. A constant control from `useTunable(id, isAnimation, fallback)` fits it as is: `<AnimationField {...enter} label="Enter" />`.
+A toggle with an icon, the label and `summarizeAnimation(value)`. It opens an editor beside the panel: Easing, Time and Spring tabs, the curve in a 256 by 128 box with its settle time, and a field per number. Props: `label`, `value: Animation`, `onValueChange`, `defaultValue` (a double click on a thumb resets that number to it), `types` (the tabs, all three by default; with one, there is no switch), `delay` (default `true`; `false` drops the Delay field), `icon`, `disabled`. A control from `useTunable(id, codec, fallback)` or `usePropertyAnimations()` fits it as is: `<AnimationField {...enter} label="Enter" />`.
 
 - Switching tabs converts the value, and switching back restores what was edited there. A converted value is fitted to the ranges of the fields: a spring is scaled to the same motion, and a time animation lasts at least 100ms.
+- The tab stays where it was switched to even when the value it writes reads back as another type, such as a time animation stored as a `linear()` spring, until the value changes.
 - Time and Spring draw the first two seconds of the spring, so a slower spring rises more slowly and one that needs longer stops short of its end.
 - Easing has curve presets and two handles. The curve is drawn in a square in the middle of the box. A handle drags sideways between the ends of the curve, and up to 2 and down to -1. The graph zooms out to keep a handle in the box.
 

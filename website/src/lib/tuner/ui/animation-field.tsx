@@ -1,9 +1,10 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   convertAnimation,
   summarizeAnimation,
   type Animation,
   type AnimationType,
+  type CubicBezier,
   type EasingAnimation,
   type SpringAnimation,
   type TimeAnimation,
@@ -21,6 +22,8 @@ export type AnimationFieldProps = {
   value: Animation;
   onValueChange(value: Animation): void;
   defaultValue?: Animation;
+  types?: readonly AnimationType[];
+  delay?: boolean;
   icon?: ReactNode;
   disabled?: boolean;
 };
@@ -30,6 +33,10 @@ type EditorProps<A extends Animation> = {
   onValueChange(value: Animation): void;
   defaultValue: A | undefined;
 };
+
+type AnimationEditorProps = EditorProps<Animation> & { types: readonly AnimationType[]; delay: boolean };
+
+type TypeSwitch = { from: Animation; type: AnimationType };
 
 type NumberRange = { min: number; max: number; step: number };
 
@@ -42,8 +49,7 @@ type NumberRowProps = {
   suffix?: string;
 };
 
-type CubicBezier = EasingAnimation['bezier'];
-
+const ANIMATION_TYPES: readonly AnimationType[] = ['easing', 'time', 'spring'];
 const TYPE_OPTIONS: readonly { value: AnimationType; label: string }[] = [
   { value: 'easing', label: 'Easing' },
   { value: 'time', label: 'Time' },
@@ -67,7 +73,16 @@ const EASING_PRESETS: readonly { value: string; label: string; bezier: CubicBezi
   { value: 'linear', label: 'Linear', bezier: [0, 0, 1, 1] },
 ];
 
-export function AnimationField({ label, value, onValueChange, defaultValue, icon, disabled }: AnimationFieldProps) {
+export function AnimationField({
+  label,
+  value,
+  onValueChange,
+  defaultValue,
+  types = ANIMATION_TYPES,
+  delay = true,
+  icon,
+  disabled,
+}: AnimationFieldProps) {
   return (
     <PanelPopover.Root>
       <PanelPopover.Toggle
@@ -83,28 +98,48 @@ export function AnimationField({ label, value, onValueChange, defaultValue, icon
             <PanelPopover.Close />
           </PanelPopover.Controls>
         </PanelPopover.Header>
-        <AnimationEditor value={value} onValueChange={onValueChange} defaultValue={defaultValue} />
+        <AnimationEditor
+          value={value}
+          onValueChange={onValueChange}
+          defaultValue={defaultValue}
+          types={types}
+          delay={delay}
+        />
       </PanelPopover.Popup>
     </PanelPopover.Root>
   );
 }
 
-function AnimationEditor({ value, onValueChange, defaultValue }: EditorProps<Animation>) {
+function AnimationEditor({ value, onValueChange, defaultValue, types, delay }: AnimationEditorProps) {
   const editedTypes = useRef<Partial<Record<AnimationType, Animation>>>({});
+  const [switched, setSwitched] = useState<TypeSwitch | null>(null);
+  const shownType = switched?.from === value ? switched.type : value.type;
+  const shown = editableAs(value, shownType);
+  const typeOptions = TYPE_OPTIONS.filter((option) => types.includes(option.value));
   const switchType = (type: AnimationType) => {
-    editedTypes.current[value.type] = value;
+    editedTypes.current[shown.type] = shown;
+    setSwitched({ from: value, type });
     onValueChange({ ...(editedTypes.current[type] ?? editableAs(value, type)), delay: value.delay });
   };
   return (
     <PanelPopover.Body>
-      <SegmentedField
-        aria-label="Animation type"
-        value={value.type}
-        onValueChange={switchType}
-        options={TYPE_OPTIONS}
-      />
-      <AnimationCurve value={value} onValueChange={onValueChange} />
-      <TypeFields value={value} onValueChange={onValueChange} defaultValue={defaultValue} />
+      {typeOptions.length > 1 && (
+        <SegmentedField
+          aria-label="Animation type"
+          value={shownType}
+          onValueChange={switchType}
+          options={typeOptions}
+        />
+      )}
+      <AnimationCurve value={shown} onValueChange={onValueChange} />
+      <TypeFields value={shown} onValueChange={onValueChange} defaultValue={defaultValue} />
+      {delay && (
+        <DelayRow
+          value={value.delay}
+          onValueChange={(next) => onValueChange({ ...shown, delay: next })}
+          defaultValue={defaultValue?.delay}
+        />
+      )}
     </PanelPopover.Body>
   );
 }
@@ -160,7 +195,6 @@ function SpringFields({ value, onValueChange, defaultValue }: EditorProps<Spring
         onValueChange={(mass) => update({ mass })}
         onReset={defaultValue && (() => update({ mass: defaultValue.mass }))}
       />
-      <DelayRow value={value.delay} onValueChange={(delay) => update({ delay })} defaultValue={defaultValue?.delay} />
     </>
   );
 }
@@ -184,7 +218,6 @@ function TimeFields({ value, onValueChange, defaultValue }: EditorProps<TimeAnim
         onValueChange={(bounce) => update({ bounce })}
         onReset={defaultValue && (() => update({ bounce: defaultValue.bounce }))}
       />
-      <DelayRow value={value.delay} onValueChange={(delay) => update({ delay })} defaultValue={defaultValue?.delay} />
     </>
   );
 }
@@ -216,7 +249,6 @@ function EasingFields({ value, onValueChange, defaultValue }: EditorProps<Easing
         onValueChange={(duration) => update({ duration })}
         onReset={defaultValue && (() => update({ duration: defaultValue.duration }))}
       />
-      <DelayRow value={value.delay} onValueChange={(delay) => update({ delay })} defaultValue={defaultValue?.delay} />
     </>
   );
 }

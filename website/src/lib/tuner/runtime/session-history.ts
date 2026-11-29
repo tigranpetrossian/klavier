@@ -3,7 +3,7 @@ import type { HistoryStep, ValueChange } from './value-types';
 
 export type StoredHistory = { readonly undo: readonly HistoryStep[]; readonly redo: readonly HistoryStep[] };
 
-export type History = StoredHistory & { readonly open: ValueChange | null };
+export type History = StoredHistory & { readonly open: HistoryStep | null };
 
 export type Turn = { readonly history: History; readonly step: HistoryStep | null };
 
@@ -12,22 +12,23 @@ const NO_STEPS: readonly HistoryStep[] = [];
 
 export const EMPTY_HISTORY: History = { undo: NO_STEPS, redo: NO_STEPS, open: null };
 
-export function recordEdit(history: History, change: ValueChange): History {
-  if (history.open?.id === change.id)
-    return { ...history, redo: NO_STEPS, open: { ...history.open, after: change.after } };
-  return { ...closeStep(history), redo: NO_STEPS, open: change };
+export function recordEdit(history: History, changes: readonly ValueChange[]): History {
+  const { open } = history;
+  if (open !== null && sameValues(open.changes, changes)) {
+    return { ...history, redo: NO_STEPS, open: { changes: continuedChanges(open.changes, changes) } };
+  }
+  return { ...closeStep(history), redo: NO_STEPS, open: { changes } };
 }
 
 export function recordStep(history: History, changes: readonly ValueChange[]): History {
   const closed = closeStep(history);
-  const kept = changes.filter(isRealChange);
-  return kept.length === 0 ? closed : { ...closed, undo: limited([...closed.undo, { changes: kept }]), redo: NO_STEPS };
+  const undo = withStep(closed.undo, changes);
+  return undo === closed.undo ? closed : { ...closed, undo, redo: NO_STEPS };
 }
 
 export function closeStep(history: History): History {
   if (history.open === null) return history;
-  const undo = isRealChange(history.open) ? limited([...history.undo, { changes: [history.open] }]) : history.undo;
-  return { ...history, undo, open: null };
+  return { ...history, undo: withStep(history.undo, history.open.changes), open: null };
 }
 
 export function takeUndo(history: History): Turn {
@@ -55,6 +56,19 @@ export function nextRedoIds(history: History): readonly string[] | null {
 export function parseStoredHistory(raw: unknown): StoredHistory | null {
   if (!isPlainObject(raw) || !isStepList(raw.undo) || !isStepList(raw.redo)) return null;
   return { undo: limited(raw.undo), redo: raw.redo };
+}
+
+function sameValues(open: readonly ValueChange[], changes: readonly ValueChange[]): boolean {
+  return open.length === changes.length && open.every((change, index) => change.id === changes[index].id);
+}
+
+function continuedChanges(open: readonly ValueChange[], changes: readonly ValueChange[]): readonly ValueChange[] {
+  return open.map((change, index) => ({ ...change, after: changes[index].after }));
+}
+
+function withStep(steps: readonly HistoryStep[], changes: readonly ValueChange[]): readonly HistoryStep[] {
+  const kept = changes.filter(isRealChange);
+  return kept.length === 0 ? steps : limited([...steps, { changes: kept }]);
 }
 
 function isRealChange(change: ValueChange): boolean {

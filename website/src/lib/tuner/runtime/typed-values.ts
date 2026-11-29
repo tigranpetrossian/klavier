@@ -23,6 +23,8 @@ const TYPED_HELPERS: readonly TypedHelper[] = [
 
 const WHITESPACE = /\s+/g;
 const COMMA = /\s*,\s*/g;
+const OPENING_PARENTHESIS = /\(\s+/g;
+const CLOSING_PARENTHESIS = /\s+\)/g;
 const CLASSIFIER_SELECTOR = ':root';
 const TEXT_PROBE = '--tuner-text';
 const STYLE_ATTRIBUTE = 'style';
@@ -92,7 +94,12 @@ function firstResolving(
 }
 
 function normalizeText(value: string): string {
-  return value.replace(WHITESPACE, ' ').replace(COMMA, ', ').trim();
+  return value
+    .replace(WHITESPACE, ' ')
+    .replace(COMMA, ', ')
+    .replace(OPENING_PARENTHESIS, '(')
+    .replace(CLOSING_PARENTHESIS, ')')
+    .trim();
 }
 
 function classify(value: string, helpers: readonly TypedHelper[]): Resolution | null {

@@ -4,8 +4,11 @@ export type CubicBezier = [x1: number, y1: number, x2: number, y2: number];
 export type EasingAnimation = { type: 'easing'; duration: number; bezier: CubicBezier; delay: number };
 export type Animation = SpringAnimation | TimeAnimation | EasingAnimation;
 export type AnimationType = Animation['type'];
+export type AnimationTiming = { duration: number; easing: string; delay: number };
 
 type Spring = { stiffness: number; damping: number; mass: number };
+
+type Recurrence = { current: number; previous: number };
 
 type Oscillator = { naturalFrequency: number; dampingRatio: number };
 
@@ -30,6 +33,25 @@ const LINEAR_DECIMALS = 4;
 const SUMMARY_DECIMALS = 2;
 const BEZIER_SOLVER_STEPS = 24;
 const ANIMATION_TYPES: ReadonlySet<unknown> = new Set(['spring', 'time', 'easing']);
+const KEYWORD_EASINGS: ReadonlyMap<string, CubicBezier> = new Map<string, CubicBezier>([
+  ['ease', [0.25, 0.1, 0.25, 1]],
+  ['ease-in', [0.42, 0, 1, 1]],
+  ['ease-out', [0, 0, 0.58, 1]],
+  ['ease-in-out', [0.42, 0, 0.58, 1]],
+  ['linear', [0, 0, 1, 1]],
+]);
+const CSS_NUMBER = String.raw`\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*`;
+const CUBIC_BEZIER_EASING = new RegExp(String.raw`^cubic-bezier\(${Array(4).fill(CSS_NUMBER).join(',')}\)$`, 'i');
+const LINEAR_EASING = /^linear\((.*)\)$/;
+const EASING_WHITESPACE = /\s+/g;
+const EASING_SEPARATOR_SPACE = / ?([(),]) ?/g;
+const LINEAR_POINT = new RegExp(`^${CSS_NUMBER}$`);
+const MIN_FITTED_POINTS = 5;
+const MIN_FAST_ROOT = 1e-4;
+const FITTED_DIGITS = 5;
+const FIT_TOLERANCE = 0.03;
+const REMEMBERED_ANIMATIONS = 256;
+const writtenAnimations = new Map<string, Animation>();
 
 export function isAnimation(value: unknown): value is Animation {
   if (!isRecord(value) || !ANIMATION_TYPES.has(value.type) || !isFiniteNumber(value.delay)) return false;
@@ -65,15 +87,25 @@ export function animationProgress(animation: Animation, ms: number): number {
   return ms <= 0 ? 0 : progressAt(ms);
 }
 
-export function animationEasing(animation: Animation): string {
-  if (animation.type === 'easing') return `cubic-bezier(${animation.bezier.join(', ')})`;
-  const points = sampleAnimation(animation, linearPointCount(animationDuration(animation)));
-  return `linear(${points.map((point) => decimal(point, LINEAR_DECIMALS)).join(', ')})`;
+export function timingFromAnimation(animation: Animation): AnimationTiming {
+  const timing = {
+    duration: Math.round(animationDuration(animation)),
+    easing: easingOf(animation),
+    delay: Math.round(animation.delay),
+  };
+  rememberAnimation(timingKey(timing.duration, canonicalEasing(timing.easing)), animation);
+  return timing;
 }
 
-export function animationTransition(animation: Animation, property = 'all'): string {
-  const duration = Math.round(animationDuration(animation));
-  return `${property} ${duration}ms ${animationEasing(animation)} ${Math.round(animation.delay)}ms`;
+export function animationFromTiming({ duration, easing, delay }: AnimationTiming): Animation | null {
+  if (!isFiniteNumber(duration) || duration < 0 || !isFiniteNumber(delay)) return null;
+  const text = canonicalEasing(easing);
+  const written = recallAnimation(timingKey(duration, text));
+  if (written) return { ...written, delay };
+  const bezier = bezierOfEasing(text);
+  if (bezier) return { type: 'easing', duration, bezier, delay };
+  const spring = springOfEasing(text, duration);
+  return spring && { type: 'spring', ...spring, delay };
 }
 
 export function sampleAnimation(animation: Animation, count: number): number[] {
@@ -93,6 +125,109 @@ export function convertAnimation(animation: Animation, type: AnimationType): Ani
     case 'easing':
       return { type, duration: Math.round(perceivedDuration(animation)), bezier: DEFAULT_BEZIER, delay };
   }
+}
+
+function easingOf(animation: Animation): string {
+  if (animation.type === 'easing') return keywordOf(animation.bezier) ?? `cubic-bezier(${animation.bezier.join(', ')})`;
+  const points = sampleAnimation(animation, linearPointCount(animationDuration(animation)));
+  return `linear(${points.map((point) => decimal(point, LINEAR_DECIMALS)).join(', ')})`;
+}
+
+function keywordOf(bezier: CubicBezier): string | null {
+  for (const [keyword, keywordBezier] of KEYWORD_EASINGS) if (sameBezier(keywordBezier, bezier)) return keyword;
+  return null;
+}
+
+function rememberAnimation(key: string, animation: Animation): void {
+  writtenAnimations.delete(key);
+  writtenAnimations.set(key, animation);
+  const [oldest] = writtenAnimations.keys();
+  if (writtenAnimations.size > REMEMBERED_ANIMATIONS && oldest !== undefined) writtenAnimations.delete(oldest);
+}
+
+function recallAnimation(key: string): Animation | null {
+  const animation = writtenAnimations.get(key);
+  if (animation === undefined) return null;
+  rememberAnimation(key, animation);
+  return animation;
+}
+
+function timingKey(duration: number, easing: string): string {
+  return `${duration} ${easing}`;
+}
+
+function canonicalEasing(easing: string): string {
+  return easing.replace(EASING_WHITESPACE, ' ').replace(EASING_SEPARATOR_SPACE, '$1').trim().toLowerCase();
+}
+
+function bezierOfEasing(text: string): CubicBezier | null {
+  const keyword = KEYWORD_EASINGS.get(text);
+  if (keyword) return keyword;
+  const bezier = CUBIC_BEZIER_EASING.exec(text)?.slice(1).map(Number);
+  return isCubicBezier(bezier) && isUnit(bezier[0]) && isUnit(bezier[2]) ? bezier : null;
+}
+
+function springOfEasing(easing: string, duration: number): Spring | null {
+  const points = linearPointsOf(easing);
+  if (points === null || duration <= 0) return null;
+  const step = duration / 1000 / (points.length - 1);
+  const recurrence = offsetRecurrence(points.slice(0, -1).map((point) => point - 1));
+  const spring = recurrence && springOfRecurrence(recurrence, step);
+  return spring && followsPoints(spring, points, duration) ? spring : null;
+}
+
+function linearPointsOf(easing: string): number[] | null {
+  const points = LINEAR_EASING.exec(easing)?.[1].split(',');
+  if (points === undefined || points.length < MIN_FITTED_POINTS) return null;
+  const values = points.map((point) => LINEAR_POINT.exec(point)?.[1]);
+  return values.every((value) => value !== undefined) ? values.map(Number) : null;
+}
+
+function offsetRecurrence(offsets: readonly number[]): Recurrence | null {
+  let currentSquares = 0;
+  let previousSquares = 0;
+  let crossed = 0;
+  let nextByCurrent = 0;
+  let nextByPrevious = 0;
+  for (let index = 1; index < offsets.length - 1; index++) {
+    const [previous, current, next] = [offsets[index - 1], offsets[index], offsets[index + 1]];
+    currentSquares += current * current;
+    previousSquares += previous * previous;
+    crossed += current * previous;
+    nextByCurrent += next * current;
+    nextByPrevious += next * previous;
+  }
+  const determinant = currentSquares * previousSquares - crossed * crossed;
+  if (determinant === 0) return null;
+  return {
+    current: (nextByCurrent * previousSquares - nextByPrevious * crossed) / determinant,
+    previous: (currentSquares * nextByPrevious - crossed * nextByCurrent) / determinant,
+  };
+}
+
+function springOfRecurrence({ current, previous }: Recurrence, step: number): Spring | null {
+  const discriminant = current * current + 4 * previous;
+  if (discriminant < 0) {
+    const decay = -Math.log(-previous) / (2 * step);
+    const frequency = Math.atan2(Math.sqrt(-discriminant), current) / step;
+    return fittedSpring(decay * decay + frequency * frequency, 2 * decay);
+  }
+  const slow = (current + Math.sqrt(discriminant)) / 2;
+  if (!(slow > 0 && slow < 1)) return null;
+  const fast = clamp((current - Math.sqrt(discriminant)) / 2, MIN_FAST_ROOT, slow);
+  const [slowRate, fastRate] = [Math.log(slow) / step, Math.log(fast) / step];
+  return fittedSpring(slowRate * fastRate, -(slowRate + fastRate));
+}
+
+function fittedSpring(stiffness: number, damping: number): Spring | null {
+  const spring = { stiffness: significant(stiffness), damping: significant(damping), mass: 1 };
+  return oscillatorOf(spring) === null ? null : spring;
+}
+
+function followsPoints(spring: Spring, points: readonly number[], duration: number): boolean {
+  const { progressAt } = springCurve(spring);
+  const last = points.length - 1;
+  return points.every((point, index) => Math.abs(progressAt((index / last) * duration) - point) <= FIT_TOLERANCE);
 }
 
 function springOf(animation: Animation): Spring {
@@ -259,6 +394,18 @@ function round(value: number): number {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function significant(value: number): number {
+  return Number(value.toPrecision(FITTED_DIGITS));
+}
+
+function sameBezier(first: CubicBezier, second: CubicBezier): boolean {
+  return first.every((value, index) => value === second[index]);
+}
+
+function isUnit(value: number): boolean {
+  return value >= 0 && value <= 1;
 }
 
 function isCubicBezier(value: unknown): value is CubicBezier {

@@ -1,20 +1,51 @@
 import { beforeEach, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { render, renderHook } from 'vitest-browser-react';
 import { clearTuning, renderSession } from '../support/harness';
 import { focusAndPress, InPanel, openPanel } from '../support/panel-harness';
-import { isAnimation, type Animation } from '@/lib/tuner/animation';
-import { useTunable } from '@/lib/tuner/react';
+import {
+  animationFromTiming,
+  isAnimation,
+  timingFromAnimation,
+  type Animation,
+  type AnimationTiming,
+  type AnimationType,
+} from '@/lib/tuner/animation';
+import { useTunable, useTunables, type ConstantCodec, type ConstantControl } from '@/lib/tuner/react';
 import { AnimationField, ResetButton, Row, Section } from '@/lib/tuner/ui';
 import './animation-field/animation-config';
 
 type Screen = Awaited<ReturnType<typeof render>>;
+
+type EffectTiming = AnimationTiming & { fill: string };
+
+type Physics = { tension: number; friction: number };
+
+type BoundAnimationProps = {
+  id: string;
+  label: string;
+  codec?: ConstantCodec<unknown, Animation>;
+  types?: readonly AnimationType[];
+  delay?: boolean;
+};
 
 const FALLBACK: Animation = { type: 'easing', duration: 200, bezier: [0.25, 0.1, 0.25, 1], delay: 0 };
 const EASING_SQUARE = 104;
 const EASING_FAR_ABOVE_THE_CURVE = 1.9;
 const PAST_ROUNDED_CORNER = 40;
 const SLOW_SPRING_AFTER_TWO_SECONDS = 0.0785;
+const SPRINGS: readonly AnimationType[] = ['spring'];
+const EFFECT_TIMING: ConstantCodec<EffectTiming, Animation> = {
+  check: isEffectTiming,
+  parse: animationFromTiming,
+  format: (animation, current) => ({ ...current, ...timingFromAnimation(animation) }),
+};
+const PHYSICS: ConstantCodec<Physics, Animation> = {
+  check: isPhysics,
+  parse: ({ tension, friction }) => ({ type: 'spring', stiffness: tension, damping: friction, mass: 1, delay: 0 }),
+  format: (animation, current) =>
+    animation.type === 'spring' ? { tension: animation.stiffness, friction: animation.damping } : current,
+};
 
 beforeEach(clearTuning);
 
@@ -261,10 +292,62 @@ test('the reset button resets the whole animation', async () => {
   expect(summaryOf(screen)).toBe('Spring · 112 | 24 | 1');
 });
 
-async function renderAnimation(id = 'ui.enter', label = 'Enter') {
+test('a codec edits a value of its own shape and keeps what the editor does not know', async () => {
+  await renderSession();
+  const screen = await renderAnimation('ui.pop', 'Pop', { codec: EFFECT_TIMING });
+  const tunables = await renderHook(() => useTunables());
+  const shown = summaryOf(screen, 'Pop');
+  await toggle(screen, 'Pop').click();
+
+  await screen.getByRole('button', { name: 'Spring' }).click();
+
+  expect(shown).toBe('Ease · cubic-bezier(0,0,.58,1)');
+  expect(tunables.result.current.find((entry) => entry.id === 'ui.pop')?.value).toEqual({
+    duration: expect.any(Number),
+    easing: expect.stringMatching(/^linear\(/),
+    delay: 0,
+    fill: 'both',
+  });
+  expect(summaryOf(screen, 'Pop')).toMatch(/^Spring · /);
+});
+
+test('a switch between types that a codec stores alike shows the chosen tab', async () => {
+  await renderSession();
+  const screen = await renderAnimation('ui.pop', 'Pop', { codec: EFFECT_TIMING });
+  await toggle(screen, 'Pop').click();
+  await screen.getByRole('button', { name: 'Time' }).click();
+
+  await screen.getByRole('button', { name: 'Spring' }).click();
+
+  await expect.element(screen.getByRole('button', { name: 'Spring' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.element(screen.getByRole('slider', { name: 'Stiffness' })).toBeVisible();
+});
+
+test('an editor limited to one type shows no type switch, and one without a delay shows no delay', async () => {
+  await renderSession();
+  const screen = await renderAnimation('ui.settle', 'Settle', { codec: PHYSICS, types: SPRINGS, delay: false });
+  const tunables = await renderHook(() => useTunables());
+  await toggle(screen, 'Settle').click();
+
+  await focusAndPress(screen.getByRole('slider', { name: 'Stiffness' }).element(), '{ArrowRight}');
+
+  expect(tunables.result.current.find((entry) => entry.id === 'ui.settle')?.value).toEqual({
+    tension: 171,
+    friction: 26,
+  });
+  await expect.element(screen.getByRole('slider', { name: 'Damping' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Easing' }).query()).toBeNull();
+  expect(screen.getByRole('slider', { name: 'Delay' }).query()).toBeNull();
+});
+
+async function renderAnimation(
+  id = 'ui.enter',
+  label = 'Enter',
+  options: Omit<BoundAnimationProps, 'id' | 'label'> = {}
+) {
   const screen = await render(
     <InPanel>
-      <BoundAnimation id={id} label={label} />
+      <BoundAnimation id={id} label={label} {...options} />
     </InPanel>
   );
   await openPanel();
@@ -317,8 +400,28 @@ function editorParts(screen: Screen, selector: string): Element[] {
   return [...(editor?.querySelectorAll(selector) ?? [])];
 }
 
-function BoundAnimation({ id, label }: { id: string; label: string }) {
-  const animation = useTunable(id, isAnimation, FALLBACK);
+function BoundAnimation({ id, label, codec, types, delay }: BoundAnimationProps) {
+  return codec ? (
+    <CodedAnimation id={id} label={label} codec={codec} types={types} delay={delay} />
+  ) : (
+    <CheckedAnimation id={id} label={label} />
+  );
+}
+
+function CheckedAnimation({ id, label }: { id: string; label: string }) {
+  return <AnimationRow label={label} animation={useTunable(id, isAnimation, FALLBACK)} />;
+}
+
+function CodedAnimation({ id, codec, ...field }: BoundAnimationProps & { codec: ConstantCodec<unknown, Animation> }) {
+  return <AnimationRow {...field} animation={useTunable(id, codec, FALLBACK)} />;
+}
+
+function AnimationRow({
+  label,
+  animation,
+  types,
+  delay,
+}: Pick<BoundAnimationProps, 'label' | 'types' | 'delay'> & { animation: ConstantControl<Animation> }) {
   return (
     <Section.Root>
       <Section.Header>
@@ -327,7 +430,7 @@ function BoundAnimation({ id, label }: { id: string; label: string }) {
       <Section.Body>
         <Row.Root>
           <Row.Field span={2}>
-            <AnimationField {...animation} label={label} />
+            <AnimationField {...animation} label={label} types={types} delay={delay} />
           </Row.Field>
           <Row.Rail>
             <ResetButton {...animation} />
@@ -336,4 +439,22 @@ function BoundAnimation({ id, label }: { id: string; label: string }) {
       </Section.Body>
     </Section.Root>
   );
+}
+
+function isEffectTiming(value: unknown): value is EffectTiming {
+  return (
+    isRecord(value) &&
+    typeof value.duration === 'number' &&
+    typeof value.easing === 'string' &&
+    typeof value.delay === 'number' &&
+    typeof value.fill === 'string'
+  );
+}
+
+function isPhysics(value: unknown): value is Physics {
+  return isRecord(value) && typeof value.tension === 'number' && typeof value.friction === 'number';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }

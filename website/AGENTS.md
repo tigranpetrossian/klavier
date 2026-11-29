@@ -10,4 +10,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Tuner
 
-When working on design tasks, read TUNER.md to learn about the tuner, an internal tool built to aid designing and fine tuning the website.
+When working on design tasks, read src/lib/tuner/README.md to learn about the tuner, an internal tool built to aid designing and fine tuning the website.
