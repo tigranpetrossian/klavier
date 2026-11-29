@@ -1,4 +1,4 @@
-import { Collapsible, Text } from 'figma-kit';
+import { Collapsible, Tabs as FigmaTabs, Text } from 'figma-kit';
 import { createContext, use, type ComponentProps } from 'react';
 import { addClassName } from './add-class-name';
 
@@ -33,6 +33,18 @@ function Body({ className, ...props }: ComponentProps<'div'>) {
   );
 }
 
+function Tabs({ className, ...props }: ComponentProps<typeof FigmaTabs.Root>) {
+  return <FigmaTabs.Root {...props} className={addClassName('tuner-SectionTabs', className)} />;
+}
+
+function TabList({ className, ...props }: ComponentProps<typeof FigmaTabs.List>) {
+  return <FigmaTabs.List {...props} className={addClassName('tuner-SectionTabList', className)} />;
+}
+
+function TabPanel({ className, ...props }: ComponentProps<typeof FigmaTabs.Panel>) {
+  return <FigmaTabs.Panel {...props} className={addClassName('tuner-SectionTabPanel', className)} />;
+}
+
 function StaticRoot({ collapsible = false, className, ...props }: StaticRootProps) {
   return (
     <SectionCollapsibleContext value={collapsible}>
@@ -49,4 +61,4 @@ function CollapsibleRoot({ collapsible, className, defaultOpen = true, ...props 
   );
 }
 
-export const Section = { Root, Header, Trigger, Title, Body };
+export const Section = { Root, Header, Trigger, Title, Body, Tabs, TabList, Tab: FigmaTabs.Tab, TabPanel };

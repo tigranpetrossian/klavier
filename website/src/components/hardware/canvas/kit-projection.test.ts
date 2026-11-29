@@ -4,7 +4,7 @@ import { LIGHT_RIG } from './light-rig';
 import { readKitMaterials } from './materials';
 
 describe('projectKit', () => {
-  it('projects the rest shade and one flat colour per material for the lights-off look', () => {
+  it('projects the rest shade and one flat color per material for the lights-off look', () => {
     const materials = readKitMaterials();
     const projection = projectKit({
       rig: { ...LIGHT_RIG, main: { ...LIGHT_RIG.main, angle: 90 }, shadow: { color: '#010203', strength: 1 } },

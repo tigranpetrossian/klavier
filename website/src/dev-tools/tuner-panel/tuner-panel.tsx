@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { TunableRow } from './tunable-rows';
-import { SECTIONS, type RowSpec, type SectionSpec } from './tunable-sections';
+import { SECTIONS, type RowSpec, type SectionSpec, type TabSpec } from './tunable-sections';
 import { remeasureCanvases } from '@/components/hardware/canvas/canvas-registry';
 import { useTunables } from '@/lib/tuner/react';
 import { Panel, Section } from '@/lib/tuner/ui';
@@ -48,12 +48,33 @@ function TunableSection({ section }: { section: SectionSpec }) {
         </Section.Trigger>
       </Section.Header>
       <Section.Body>
-        {section.rows.map((row) => (
-          <TunableRow key={rowKey(row)} spec={row} />
-        ))}
+        {'tabs' in section ? <TunableTabs tabs={section.tabs} /> : <TunableRows rows={section.rows} />}
       </Section.Body>
     </Section.Root>
   );
+}
+
+function TunableTabs({ tabs }: { tabs: readonly TabSpec[] }) {
+  return (
+    <Section.Tabs defaultValue={tabs[0]?.title}>
+      <Section.TabList>
+        {tabs.map((tab) => (
+          <Section.Tab key={tab.title} value={tab.title}>
+            {tab.title}
+          </Section.Tab>
+        ))}
+      </Section.TabList>
+      {tabs.map((tab) => (
+        <Section.TabPanel key={tab.title} value={tab.title}>
+          <TunableRows rows={tab.rows} />
+        </Section.TabPanel>
+      ))}
+    </Section.Tabs>
+  );
+}
+
+function TunableRows({ rows }: { rows: readonly RowSpec[] }) {
+  return rows.map((row) => <TunableRow key={rowKey(row)} spec={row} />);
 }
 
 function rowKey(row: RowSpec): string {

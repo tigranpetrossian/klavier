@@ -166,6 +166,7 @@ A block with a header and a body. Each part accepts every prop of the element it
 - `Section.Title`: the header's title.
 - `Section.Trigger`: folds a collapsible section. Put it in the header, wrapping the title.
 - `Section.Body`: the section's rows, 8px apart.
+- `Section.Tabs`, `Section.TabList`, `Section.Tab`, `Section.TabPanel`: tabs inside `Section.Body`, built on figma-kit's `Tabs`. Tab labels line up with the section title, and each panel's rows are 8px apart.
 
 #### `Row`
 

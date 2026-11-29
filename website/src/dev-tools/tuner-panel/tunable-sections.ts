@@ -32,7 +32,11 @@ export type FieldSpec = { kind: 'field'; id: string; path: readonly string[]; la
 
 export type RowSpec = NumberSpec | ColorSpec | ConstantSpec | FieldSpec;
 
-export type SectionSpec = { title: string; open: boolean; rows: readonly RowSpec[] };
+export type TabSpec = { title: string; rows: readonly RowSpec[] };
+
+export type SectionSpec = { title: string; open: boolean } & (
+  { rows: readonly RowSpec[] } | { tabs: readonly TabSpec[] }
+);
 
 const FINE_STEP = 0.01;
 const DEFAULT_STRENGTH_MAX = 2;
@@ -46,44 +50,47 @@ const KNOB = 'kit.knob';
 const SLIDER = 'kit.slider';
 const METER = 'kit.meter';
 const SCREEN = 'kit.screen';
+const LAMP = 'kit.lamp';
 const COLOR: FieldInput = { kind: 'color' };
 const GRAIN_SIZE: FieldInput = { kind: 'number', min: 128, max: 1024, step: 8 };
 
 export const SECTIONS: readonly SectionSpec[] = [
   {
-    title: 'Light',
+    title: 'Lighting',
     open: true,
-    rows: [
-      field(RIG, 'main.angle', 'Light angle', { kind: 'angle' }),
-      field(RIG, 'main.elevation', 'Elevation', fine(DEFAULT_STRENGTH_MAX)),
-      field(RIG, 'shadow.strength', 'Shadow strength', fine(DEFAULT_STRENGTH_MAX)),
-      field(RIG, 'highlight', 'Highlight strength', fine(DEFAULT_STRENGTH_MAX)),
-      field(RIG, 'sheen', 'Sheen', fine(DEFAULT_STRENGTH_MAX)),
-      field(RIG, 'lamp.glow', 'Lamp glow', fine(DEFAULT_STRENGTH_MAX)),
-      field(RIG, 'shadow.color', 'Shadow', COLOR),
-      field(RIG, 'main.color', 'Highlight', COLOR),
-      field(RIG, 'lamp.color', 'Lamp', COLOR),
-      color('--ink-color', 'Ink'),
-    ],
-  },
-  {
-    title: 'Key light',
-    open: false,
-    rows: [
-      field(RIG, 'key.enabled', 'On', { kind: 'switch' }),
-      field(RIG, 'key.angle', 'Angle', { kind: 'angle' }),
-      field(RIG, 'key.elevation', 'Elevation', fine(DEFAULT_STRENGTH_MAX)),
-      field(RIG, 'key.intensity', 'Intensity', fine(1)),
-      field(RIG, 'key.color', 'Colour', COLOR),
-    ],
-  },
-  {
-    title: 'Ambient light',
-    open: false,
-    rows: [
-      field(RIG, 'ambient.intensity', 'Intensity', fine(1)),
-      field(RIG, 'ambient.color', 'Colour', COLOR),
-      field(RIG, 'ambient.occlusion', 'Occlusion', fine(1)),
+    tabs: [
+      {
+        title: 'Main',
+        rows: [
+          field(RIG, 'main.angle', 'Angle', { kind: 'angle' }),
+          field(RIG, 'main.elevation', 'Elevation', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'main.intensity', 'Intensity', fine(1)),
+          field(RIG, 'shadow.strength', 'Shadow strength', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'highlight', 'Highlight strength', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'sheen', 'Sheen', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'shadow.color', 'Shadow', COLOR),
+          field(RIG, 'main.color', 'Highlight', COLOR),
+          color('--ink-color', 'Ink'),
+        ],
+      },
+      {
+        title: 'Key',
+        rows: [
+          field(RIG, 'key.enabled', 'On', { kind: 'switch' }),
+          field(RIG, 'key.angle', 'Angle', { kind: 'angle' }),
+          field(RIG, 'key.elevation', 'Elevation', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'key.intensity', 'Intensity', fine(1)),
+          field(RIG, 'key.color', 'Color', COLOR),
+        ],
+      },
+      {
+        title: 'Ambient',
+        rows: [
+          field(RIG, 'ambient.intensity', 'Intensity', fine(1)),
+          field(RIG, 'ambient.color', 'Color', COLOR),
+          field(RIG, 'ambient.occlusion', 'Occlusion', fine(1)),
+        ],
+      },
     ],
   },
   {
@@ -137,6 +144,16 @@ export const SECTIONS: readonly SectionSpec[] = [
       number('--legend-weight', 'Weight', 300, 800, 10),
       number('--legend-tracking', 'Tracking', -0.06, 0.12, 0.001, 'em'),
       strength('--legend-dim', 'Dim tone', 1),
+    ],
+  },
+  {
+    title: 'Lamp',
+    open: false,
+    rows: [
+      field(RIG, 'lamp.color', 'Color', COLOR),
+      field(RIG, 'lamp.glow', 'Glow', fine(DEFAULT_STRENGTH_MAX)),
+      field(RIG, 'lamp.idleTint', 'Idle tint', fine(0.5)),
+      field(LAMP, 'housing', 'Housing', COLOR),
     ],
   },
   {
@@ -253,11 +270,6 @@ export const SECTIONS: readonly SectionSpec[] = [
       strength('--screen-glow', 'Trace glow'),
       field(SCREEN, 'grid', 'Pixel grid', fine(1)),
     ],
-  },
-  {
-    title: 'Indicator light',
-    open: false,
-    rows: [field('kit.lamp', 'housing', 'Housing', COLOR), field(RIG, 'lamp.idleTint', 'Idle tint', fine(0.5))],
   },
   {
     title: 'Layout',

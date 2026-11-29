@@ -38,3 +38,14 @@
   margin: 0;
   padding: 0 0 var(--space-4);
 }
+
+.tuner-SectionTabs,
+.tuner-SectionTabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tuner-SectionTabList {
+  padding-inline: calc(var(--space-4) - var(--space-2)) var(--space-2);
+}
