@@ -124,22 +124,40 @@ const LIGHT_HEADER_VECTORS = 2;
 const VECTORS_PER_LIGHT = 3;
 const LIGHT_VECTORS = LIGHT_HEADER_VECTORS + MAX_LIGHTS * VECTORS_PER_LIGHT;
 const MAX_STOPS = 12;
+const FLOATS_PER_VECTOR = 4;
+const FRAME_VECTORS = 4096;
 const SHADOW_REACH_SIGMAS = 3;
+const SIGMA_PER_BLUR = 0.5;
+const VISIBLE_ALPHA = 0.5 / 255;
+const HALF_PLANE_PEAK = 0.5;
 const NO_SHAPE = 0;
 const WITH_SHAPE = 1;
 
-function packOp(op: PaintOp): PackedOp | null {
-  const writer = vectorWriter();
+function packOps(ops: readonly PaintOp[]): PackedOp[] {
+  const writer = vectorWriter(FRAME_VECTORS);
+  return ops.flatMap((op) => {
+    const packed = packOp(op, writer);
+    return packed === null ? [] : [packed];
+  });
+}
+
+function packOp(painted: PaintOp, writer: VectorWriter): PackedOp | null {
+  const op = painted.kind === 'shadow' ? { ...painted, layers: visibleLayers(painted) } : painted;
+  if (op.kind === 'shadow' && op.layers.length === 0) return null;
+  const start = writer.length;
   writer.push(OP_KINDS[op.kind], 0, 0, 0);
   writeOptionalShape(writer, op.clip);
   writeOptionalShape(writer, op.kind === 'stroke' ? null : op.covered);
   const tile = writeOp(writer, op);
-  if (writer.length > MAX_OP_VECTORS) return null;
-  return { data: writer.finish(), bounds: clipBounds(opBounds(op), op.clip), tile };
+  if (writer.length - start > MAX_OP_VECTORS) {
+    writer.rewind(start);
+    return null;
+  }
+  return { data: writer.since(start), bounds: clipBounds(opBounds(op), op.clip), tile };
 }
 
 function packLights(field: LightField): Float32Array {
-  const writer = vectorWriter();
+  const writer = vectorWriter(LIGHT_VECTORS);
   const lights = field.lights.slice(0, MAX_LIGHTS);
   writer.push(...field.eye, lights.length);
   writer.push(...field.ambient.radiance, field.stage.radius);
@@ -149,7 +167,7 @@ function packLights(field: LightField): Float32Array {
     writer.push(light.nearest, 0, 0, 0);
   }
   while (writer.length < LIGHT_VECTORS) writer.push(0, 0, 0, 0);
-  return writer.finish();
+  return writer.since(0);
 }
 
 function opBounds(op: PaintOp): CssBox {
@@ -263,10 +281,32 @@ function layerBounds(layer: BodyLayer): CssBox {
   return area;
 }
 
+function visibleLayers(op: ShadowOp): ShadowLayer[] {
+  return op.layers.filter((layer) => layerAlpha(layer) * peakCoverage(op.shape, layer) >= VISIBLE_ALPHA);
+}
+
 function shadowBounds(shape: Shape, layer: ShadowLayer): CssBox {
-  const reach = Math.max(0, layer.spread) + (layer.blur / 2) * SHADOW_REACH_SIGMAS + 1;
+  const reach = Math.max(0, layer.spread) + visibleBlurReach(shape, layer) + 1;
   const bounds = rotatedBounds(shape);
   return inflate({ ...bounds, x: bounds.x + layer.offset[0], y: bounds.y + layer.offset[1] }, reach);
+}
+
+function visibleBlurReach(shape: Shape, layer: ShadowLayer): number {
+  const sigma = layer.blur * SIGMA_PER_BLUR;
+  const edge = layerAlpha(layer) * Math.min(HALF_PLANE_PEAK, peakCoverage(shape, layer));
+  if (sigma <= 0 || edge <= VISIBLE_ALPHA) return 0;
+  return sigma * Math.min(SHADOW_REACH_SIGMAS, Math.sqrt(2 * Math.log(edge / VISIBLE_ALPHA)));
+}
+
+function peakCoverage(shape: Shape, layer: ShadowLayer): number {
+  const sigma = layer.blur * SIGMA_PER_BLUR;
+  const area = Math.max(0, shape.width + layer.spread * 2) * Math.max(0, shape.height + layer.spread * 2);
+  if (sigma <= 0) return area > 0 ? 1 : 0;
+  return Math.min(1, area / (2 * Math.PI * sigma * sigma));
+}
+
+function layerAlpha(layer: ShadowLayer): number {
+  return Math.min(1, Math.max(0, layer.color[3]));
 }
 
 function rotatedBounds(shape: Shape): CssBox {
@@ -296,10 +336,16 @@ function clipBounds(bounds: CssBox, clip: Shape | null): CssBox {
 
 function unionBoxes(boxes: readonly CssBox[]): CssBox {
   if (boxes.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
-  const left = Math.min(...boxes.map((box) => box.x));
-  const top = Math.min(...boxes.map((box) => box.y));
-  const right = Math.max(...boxes.map((box) => box.x + box.width));
-  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const box of boxes) {
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.width);
+    bottom = Math.max(bottom, box.y + box.height);
+  }
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
@@ -309,24 +355,40 @@ function inflate(box: CssBox, by: number): CssBox {
 
 type VectorWriter = {
   readonly length: number;
-  push(...values: number[]): void;
-  finish(): Float32Array;
+  push(x: number, y?: number, z?: number, w?: number): void;
+  since(start: number): Float32Array;
+  rewind(start: number): void;
 };
 
-function vectorWriter(): VectorWriter {
-  const values: number[] = [];
+function vectorWriter(capacity: number): VectorWriter {
+  let values = new Float32Array(capacity * FLOATS_PER_VECTOR);
+  let used = 0;
   return {
     get length() {
-      return values.length / 4;
+      return used / FLOATS_PER_VECTOR;
     },
-    push: (...pushed) => {
-      for (let index = 0; index < 4; index++) values.push(pushed[index] ?? 0);
+    push: (x, y = 0, z = 0, w = 0) => {
+      if (used === values.length) values = doubled(values);
+      values[used] = x;
+      values[used + 1] = y;
+      values[used + 2] = z;
+      values[used + 3] = w;
+      used += FLOATS_PER_VECTOR;
     },
-    finish: () => Float32Array.from(values),
+    since: (start) => values.subarray(start * FLOATS_PER_VECTOR, used),
+    rewind: (start) => {
+      used = start * FLOATS_PER_VECTOR;
+    },
   };
 }
 
-export { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, packLights, packOp };
+function doubled(values: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
+  const grown = new Float32Array(values.length * 2);
+  grown.set(values);
+  return grown;
+}
+
+export { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, packLights, packOps, SIGMA_PER_BLUR };
 export type {
   Blend,
   BodyLayer,

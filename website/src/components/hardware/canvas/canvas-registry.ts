@@ -76,6 +76,7 @@ function createCanvasRegistry(): CanvasRegistry {
   const entries: Entry[] = [];
   const listeners = new Set<() => void>();
   let nextId = 1;
+  let owners: readonly (number | null)[] | null = null;
   let resizes: ResizeObserver | null = null;
   const notify = () => {
     for (const listener of listeners) listener();
@@ -93,6 +94,7 @@ function createCanvasRegistry(): CanvasRegistry {
       const id = nextId++;
       entries.push({ id, part, element, boxes: null });
       entries.sort(byDocumentOrder);
+      owners = null;
       observe(element);
       invalidate();
       return id;
@@ -107,13 +109,16 @@ function createCanvasRegistry(): CanvasRegistry {
       const index = entries.findIndex((entry) => entry.id === id);
       if (index === -1) return;
       const [removed] = entries.splice(index, 1);
+      owners = null;
       if (removed !== undefined) resizes?.unobserve(removed.element);
       invalidate();
     },
     parts: (measurement) => {
+      const found = owners ?? entries.map((_, index) => ownerOf(entries, index));
+      owners = found;
       return entries.map((entry, index) => ({
         id: entry.id,
-        owner: ownerOf(entries, index),
+        owner: found[index],
         part: entry.part,
         boxes: boxesOf(entry, measurement),
         held: entry.element.matches(HELD),

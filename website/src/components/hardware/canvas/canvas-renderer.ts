@@ -1,7 +1,7 @@
 import { changedArea, snapToDeviceGrid, type PackedFrame } from './frame-diff';
 import { bakeGrainTile, downscaleGrainTile, TEXELS_PER_CSS_PX, type GrainTexels } from './grain-tile';
 import type { CssBox } from './kit-tokens';
-import { packOp, type GrainTile, type PackedOp, type PaintOp } from './paint-ops';
+import { packOps, type GrainTile, type PaintOp } from './paint-ops';
 import {
   createCanvasProgram,
   drawOps,
@@ -239,6 +239,7 @@ function releaseGpu(gl: WebGL2RenderingContext, gpu: GpuState): void {
     gl.deleteProgram(gpu.program.program);
     gl.deleteBuffer(gpu.program.buffer);
     gl.deleteBuffer(gpu.program.lights);
+    gl.deleteTexture(gpu.program.disk);
   }
   gpu.program = null;
   gpu.linked = false;
@@ -251,10 +252,6 @@ function fitBacking(size: CanvasSize, limit: number): CanvasSize {
     deviceWidth: Math.max(1, Math.floor(size.deviceWidth * scale)),
     deviceHeight: Math.max(1, Math.floor(size.deviceHeight * scale)),
   };
-}
-
-function packOps(ops: readonly PaintOp[]): PackedOp[] {
-  return ops.map(packOp).filter((op): op is PackedOp => op !== null);
 }
 
 function intersects(first: CssBox, second: CssBox): boolean {

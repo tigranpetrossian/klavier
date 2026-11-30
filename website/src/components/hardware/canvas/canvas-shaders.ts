@@ -1,10 +1,12 @@
+import { blurredDiskTable, DISK_REACH_SIGMAS, DISK_TABLE_SIZE } from './blurred-disk';
 import { ROUGHNESS, ROUGHNESS_FLOOR, SHOULDER_KNEE, SIZE_ROUGHNESS } from './light-model';
-import { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, type GrainTile, type PackedOp } from './paint-ops';
+import { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, SIGMA_PER_BLUR, type GrainTile, type PackedOp } from './paint-ops';
 
 type CanvasProgram = {
   readonly program: WebGLProgram;
   readonly buffer: WebGLBuffer;
   readonly lights: WebGLBuffer;
+  readonly disk: WebGLTexture;
   readonly uniforms: {
     readonly canvasSize: WebGLUniformLocation | null;
     readonly scale: WebGLUniformLocation | null;
@@ -12,6 +14,7 @@ type CanvasProgram = {
     readonly bounds: WebGLUniformLocation | null;
     readonly grain: WebGLUniformLocation | null;
     readonly speckle: WebGLUniformLocation | null;
+    readonly disk: WebGLUniformLocation | null;
   };
 };
 
@@ -38,10 +41,10 @@ const OP_HEADER_VECTORS = 9;
 const VECTOR_BYTES = 16;
 const OP_BLOCK_BYTES = MAX_OP_VECTORS * VECTOR_BYTES;
 const QUAD_VERTICES = 4;
-const SIGMA_PER_BLUR = 0.5;
 const GRAIN_RANGE = 8;
 const GRAIN_UNIT = 0;
 const SPECKLE_UNIT = 1;
+const DISK_UNIT = 2;
 
 const VERTEX_SHADER = `#version 300 es
 uniform vec2 uCanvasSize;
@@ -65,6 +68,7 @@ uniform vec2 uCanvasSize;
 uniform float uScale;
 uniform sampler2D uGrain;
 uniform sampler2D uSpeckle;
+uniform sampler2D uDisk;
 uniform float uSpeckleShift;
 out vec4 outColor;
 
@@ -81,10 +85,10 @@ const float SPECKLE_SLOPE = 51.0;
 const float HARD_EDGE_SIGMA = 0.5;
 const float PIXEL_VARIANCE = 1.0 / 12.0;
 const float GRAIN_RANGE = ${GRAIN_RANGE.toFixed(1)};
-const float GL_X[8] = float[8](0.0950125098376374, 0.2816035507792589, 0.4580167776572274, 0.6178762444026438,
-  0.7554044083550030, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499);
-const float GL_W[8] = float[8](0.1894506104550685, 0.1826034150449236, 0.1691565193950025, 0.1495959888165767,
-  0.1246289712555339, 0.0951585116824928, 0.0622535239386479, 0.0271524594117541);
+const float DISK_REACH = ${DISK_REACH_SIGMAS.toFixed(1)};
+const float DISK_TABLE_SIZE = ${DISK_TABLE_SIZE.toFixed(1)};
+const float GL_X[4] = float[4](0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363);
+const float GL_W[4] = float[4](0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763);
 
 struct Shape { vec2 center; vec2 half_; vec4 radii; float rotation; };
 
@@ -167,7 +171,7 @@ float bandIntegral(float u, float v, vec2 h, float r, float s) {
   float middle = 0.5 * (t0 + t1);
   float halfSpan = 0.5 * (t1 - t0);
   float sum = 0.0;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 4; i++) {
     for (int k = -1; k <= 1; k += 2) {
       float t = middle + float(k) * halfSpan * GL_X[i];
       float yy = cy + r * sin(t);
@@ -178,13 +182,23 @@ float bandIntegral(float u, float v, vec2 h, float r, float s) {
   return sum * halfSpan;
 }
 
+float blurredDisk(float distance, float radius, float s) {
+  float edge = (distance - radius) / s;
+  if (edge >= DISK_REACH) return 0.0;
+  if (edge <= -DISK_REACH) return 1.0;
+  vec2 cell = vec2(0.5 + 0.5 * edge / DISK_REACH, s / (s + radius));
+  return textureLod(uDisk, (cell * (DISK_TABLE_SIZE - 1.0) + 0.5) / DISK_TABLE_SIZE, 0.0).r;
+}
+
 float blurredBox(vec2 q, vec2 h, float r, float s) {
   float u = abs(q.x);
   float v = abs(q.y);
   if (u > h.x + 4.0 * s || v > h.y + 4.0 * s) return 0.0;
   r = min(r, min(h.x, h.y));
+  if (r >= max(h.x, h.y)) return blurredDisk(length(q), r, s);
   if (roundedBoxDistance(q, h, r) < -4.0 * s) return 1.0;
   float cy = h.y - r;
+  if (u < h.x - r - 4.0 * s || v < cy - 4.0 * s) return spanX(u, h.x, s) * spanX(v, h.y, s);
   float middle = spanX(u, h.x, s) * (phi((cy - v) / s) - phi((-cy - v) / s));
   return clamp(middle + bandIntegral(u, v, h, r, s) + bandIntegral(u, -v, h, r, s), 0.0, 1.0);
 }
@@ -291,7 +305,8 @@ vec4 litColor(vec2 p, int at) {
     specular += incoming * ggx(max(dot(normal, normalize(direction + view)), 0.0), roughness);
   }
   vec3 color = albedo.rgb * irradiance + specular * surface.x;
-  return vec4(encodeSrgb(shoulder(color)) * albedo.a, albedo.a);
+  if (max(color.r, max(color.g, color.b)) > SHOULDER_KNEE) color = shoulder(color);
+  return vec4(encodeSrgb(color) * albedo.a, albedo.a);
 }
 
 vec4 paintColor(vec2 p, int at) {
@@ -376,23 +391,28 @@ vec4 bodyOp(vec2 p, int at) {
     int body = cursor + 4;
     if (kind == 1) {
       vec4 settings = data[body];
-      vec2 q = localPoint(p, area);
-      float coverage = boxAlpha(q, area.half_, cornerRadius(q, area.radii), settings.z, area.rotation);
       int paintAt = body + 1;
+      int maskAt = paintAt + paintLength(paintAt);
+      bool masked = settings.w > 0.5;
+      cursor = maskAt + (masked ? paintLength(maskAt) : 0);
+      vec2 q = localPoint(p, area);
+      float alpha = boxAlpha(q, area.half_, cornerRadius(q, area.radii), settings.z, area.rotation) * settings.y;
+      if (alpha <= 0.0) continue;
       vec4 paint = paintColor(p, paintAt);
-      if (settings.w > 0.5) paint *= paintColor(p, paintAt + paintLength(paintAt)).a;
-      float alpha = coverage * settings.y;
+      if (masked) paint *= paintColor(p, maskAt).a;
       int mode = int(settings.x);
       color = mode == 0 ? sourceOver(color, paint * alpha)
         : blendOver(color, paint.a > 0.0 ? paint.rgb / paint.a : vec3(0.0), paint.a * alpha, mode);
-      cursor = paintAt + paintLength(paintAt) + (settings.w > 0.5 ? paintLength(paintAt + paintLength(paintAt)) : 0);
     } else if (kind == 2) {
-      float alpha = shadowAlpha(p, area, data[body], true) * shapeCoverage(p, area);
-      color = sourceOver(color, data[body + 1] * alpha);
       cursor = body + 2;
+      float alpha = shadowAlpha(p, area, data[body], true);
+      if (alpha <= 0.0) continue;
+      color = sourceOver(color, data[body + 1] * alpha * shapeCoverage(p, area));
     } else {
-      color = grainLayer(color, p, body, shapeCoverage(p, area));
       cursor = body + 3;
+      float coverage = shapeCoverage(p, area);
+      if (coverage <= 0.0) continue;
+      color = grainLayer(color, p, body, coverage);
     }
   }
   return color;
@@ -461,6 +481,7 @@ function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
   const program = gl.createProgram();
   const buffer = gl.createBuffer();
   const lights = gl.createBuffer();
+  const disk = diskTexture(gl);
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
@@ -470,6 +491,7 @@ function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
       program,
       buffer,
       lights,
+      disk,
       uniforms: {
         canvasSize: gl.getUniformLocation(program, 'uCanvasSize'),
         scale: gl.getUniformLocation(program, 'uScale'),
@@ -477,6 +499,7 @@ function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
         bounds: gl.getUniformLocation(program, 'uBounds'),
         grain: gl.getUniformLocation(program, 'uGrain'),
         speckle: gl.getUniformLocation(program, 'uSpeckle'),
+        disk: gl.getUniformLocation(program, 'uDisk'),
       },
     },
   };
@@ -500,6 +523,7 @@ function drawOps(
   target: CanvasTarget,
   tiles: TileLookup
 ): void {
+  const textures = ops.map((op) => (op.tile === null ? null : tiles(op.tile)));
   const alignment = Math.max(VECTOR_BYTES, Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)));
   const offsets = blockOffsets(ops, alignment);
   const upload = new Float32Array((offsets.total + OP_BLOCK_BYTES) / Float32Array.BYTES_PER_ELEMENT);
@@ -515,10 +539,13 @@ function drawOps(
   gl.uniform1f(program.uniforms.speckleShift, target.speckleShift);
   gl.uniform1i(program.uniforms.grain, GRAIN_UNIT);
   gl.uniform1i(program.uniforms.speckle, SPECKLE_UNIT);
+  gl.uniform1i(program.uniforms.disk, DISK_UNIT);
+  gl.activeTexture(gl.TEXTURE0 + DISK_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, program.disk);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   ops.forEach((op, index) => {
-    const tile = op.tile === null ? null : tiles(op.tile);
+    const tile = textures[index];
     if (op.tile !== null && tile === null) return;
     if (tile !== null) {
       gl.activeTexture(gl.TEXTURE0 + GRAIN_UNIT);
@@ -539,6 +566,18 @@ function compileShader(gl: WebGL2RenderingContext, type: number, source: string)
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
   return shader;
+}
+
+function diskTexture(gl: WebGL2RenderingContext): WebGLTexture {
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, DISK_TABLE_SIZE, DISK_TABLE_SIZE, 0, gl.RED, gl.FLOAT, blurredDiskTable());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  return texture;
 }
 
 function bindBlocks(gl: WebGL2RenderingContext, program: CanvasProgram): void {
