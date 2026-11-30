@@ -1,5 +1,12 @@
 import { blurredDiskTable, DISK_REACH_SIGMAS, DISK_TABLE_SIZE } from './blurred-disk';
-import { ROUGHNESS, ROUGHNESS_FLOOR, SHOULDER_KNEE, SIZE_ROUGHNESS } from './light-model';
+import {
+  GRAZING,
+  REFLECTANCE,
+  ROUGHNESS_FLOOR,
+  SHOULDER_DESATURATION,
+  SHOULDER_KNEE,
+  SOURCE_WIDENING,
+} from './light-model';
 import { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, SIGMA_PER_BLUR, type GrainTile, type PackedOp } from './paint-ops';
 
 type CanvasProgram = {
@@ -74,10 +81,12 @@ out vec4 outColor;
 
 const float SQRT1_2 = 0.7071067811865476;
 const float PI = 3.141592653589793;
-const float ROUGHNESS = ${ROUGHNESS.toFixed(4)};
+const float REFLECTANCE = ${REFLECTANCE.toFixed(4)};
+const float GRAZING = ${GRAZING.toExponential()};
 const float ROUGHNESS_FLOOR = ${ROUGHNESS_FLOOR.toFixed(4)};
-const float SIZE_ROUGHNESS = ${SIZE_ROUGHNESS.toFixed(4)};
+const float SOURCE_WIDENING = ${SOURCE_WIDENING.toFixed(6)};
 const float SHOULDER_KNEE = ${SHOULDER_KNEE.toFixed(4)};
+const float SHOULDER_DESATURATION = ${SHOULDER_DESATURATION.toFixed(4)};
 const int MAX_LIGHTS = ${MAX_LIGHTS};
 const float INV_SQRT_2PI = 0.3989422804014327;
 const float SIGMA_PER_BLUR = ${SIGMA_PER_BLUR.toFixed(4)};
@@ -267,15 +276,38 @@ vec3 encodeSrgb(vec3 linear) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 
-vec3 shoulder(vec3 linear) {
+vec3 shoulder(vec3 color) {
+  float peak = max(color.r, max(color.g, color.b));
+  if (peak <= SHOULDER_KNEE) return color;
   float room = 1.0 - SHOULDER_KNEE;
-  return min(linear, SHOULDER_KNEE) + room * (1.0 - exp(min(SHOULDER_KNEE - linear, 0.0) / room));
+  float compressed = 1.0 - room * room / (peak + room - SHOULDER_KNEE);
+  float whiten = 1.0 - 1.0 / (SHOULDER_DESATURATION * (peak - compressed) + 1.0);
+  return mix(color * (compressed / peak), vec3(compressed), whiten);
 }
 
-float ggx(float facing, float roughness) {
-  float a2 = roughness * roughness;
+float ggx(float facing, float alpha) {
+  float a2 = alpha * alpha;
   float d = facing * facing * (a2 - 1.0) + 1.0;
   return a2 / (PI * d * d);
+}
+
+float smithVisibility(float viewCosine, float lightCosine, float alpha) {
+  float a2 = alpha * alpha;
+  float alongView = lightCosine * sqrt(viewCosine * viewCosine * (1.0 - a2) + a2);
+  float alongLight = viewCosine * sqrt(lightCosine * lightCosine * (1.0 - a2) + a2);
+  return 0.5 / (alongView + alongLight);
+}
+
+float schlick(float cosine) {
+  return REFLECTANCE + (1.0 - REFLECTANCE) * pow(1.0 - cosine, 5.0);
+}
+
+float specularShare(vec3 normal, vec3 direction, vec3 view, float alpha) {
+  vec3 halfway = normalize(direction + view);
+  float lightCosine = max(dot(normal, direction), 0.0);
+  float viewCosine = max(dot(normal, view), GRAZING);
+  float viewHalf = clamp(dot(view, halfway), 0.0, 1.0);
+  return PI * ggx(max(dot(normal, halfway), 0.0), alpha) * smithVisibility(viewCosine, lightCosine, alpha) * schlick(viewHalf);
 }
 
 vec4 litColor(vec2 p, int at) {
@@ -283,12 +315,12 @@ vec4 litColor(vec2 p, int at) {
   vec4 surface = data[at + 2];
   vec4 frame = data[at + 3];
   vec3 normal = surface.y == 0.0 ? vec3(0.0, 0.0, 1.0)
-    : normalize(vec3(surface.y * (p - frame.xy) / max(frame.zw, vec2(1e-6)), 1.0));
+    : normalize(vec3(surface.y * (p - frame.xy) / max(max(frame.z, frame.w), 1e-6), 1.0));
   vec3 point = vec3(p, surface.z);
   vec3 view = normalize(lights[0].xyz - point);
-  float radius = lights[1].w;
   int count = int(lights[0].w);
   vec3 irradiance = lights[1].rgb;
+  float highlights = lights[1].w;
   vec3 specular = vec3(0.0);
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= count) break;
@@ -298,14 +330,12 @@ vec4 litColor(vec2 p, int at) {
     vec3 toLight = place.xyz - point;
     float distance = max(length(toLight), 1e-6);
     vec3 direction = toLight / distance;
-    float attenuation = exp(-tone.w * max(distance - nearest, 0.0) / radius);
-    vec3 incoming = tone.rgb * attenuation * max(dot(normal, direction), 0.0);
-    float roughness = clamp(ROUGHNESS + SIZE_ROUGHNESS * place.w / distance, ROUGHNESS_FLOOR, 1.0);
+    vec3 incoming = tone.rgb * exp2(-tone.w * max(distance - nearest, 0.0)) * max(dot(normal, direction), 0.0);
+    float alpha = clamp(surface.x * surface.x + SOURCE_WIDENING * place.w / distance, ROUGHNESS_FLOOR, 1.0);
     irradiance += incoming;
-    specular += incoming * ggx(max(dot(normal, normalize(direction + view)), 0.0), roughness);
+    specular += incoming * specularShare(normal, direction, view, alpha);
   }
-  vec3 color = albedo.rgb * irradiance + specular * surface.x;
-  if (max(color.r, max(color.g, color.b)) > SHOULDER_KNEE) color = shoulder(color);
+  vec3 color = shoulder(albedo.rgb * irradiance + highlights * specular);
   return vec4(encodeSrgb(color) * albedo.a, albedo.a);
 }
 

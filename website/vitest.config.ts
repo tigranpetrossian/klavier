@@ -19,7 +19,7 @@ export default defineConfig({
         test: {
           name: 'node',
           environment: 'node',
-          include: ['src/lib/tuner/**/*.test.ts'],
+          include: ['src/lib/tuner/**/*.test.ts', 'src/dev-tools/**/*.test.ts'],
           exclude: ['src/lib/tuner/**/*.browser.test.{ts,tsx}'],
           typecheck: {
             enabled: true,
@@ -34,6 +34,7 @@ export default defineConfig({
           name: 'canvas',
           environment: 'node',
           include: ['src/components/**/*.test.ts'],
+          exclude: ['src/components/**/*.browser.test.ts'],
         },
       },
       {
@@ -41,7 +42,7 @@ export default defineConfig({
         plugins: [tunerTransformPlugin(), declarationsEndpointPlugin()],
         test: {
           name: 'browser',
-          include: ['src/lib/tuner/**/*.browser.test.{ts,tsx}'],
+          include: ['src/lib/tuner/**/*.browser.test.{ts,tsx}', 'src/components/**/*.browser.test.ts'],
           setupFiles: ['./src/lib/tuner/browser-tests/support/fresh-storage.ts'],
           browser: {
             enabled: true,

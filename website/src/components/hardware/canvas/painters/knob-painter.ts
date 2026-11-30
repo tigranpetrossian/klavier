@@ -131,7 +131,7 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
         [size / 2, border.height / 2],
         stops(
           [1 - wall / (size / 2), TRANSPARENT],
-          [1, withAlpha(light.shadow.color, material.wallShade * light.shadow.strength)]
+          [1, withAlpha(light.shadow.color, material.wallShade * light.shadow.occlusion)]
         )
       )
     ),
@@ -149,8 +149,8 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
 }
 
 function brushStops(main: LocalLight, light: LightField, material: KnobMaterial) {
-  const hi = Math.min(1, material.brushed * light.highlight);
-  const lo = Math.min(1, material.brushed * light.shadow.strength);
+  const hi = material.brushed * highlightOf(main, light);
+  const lo = material.brushed * shadeOf(main, light);
   return stops(
     ...BRUSH.map(([degrees, tone, alpha]): [number, Rgba] => [
       degrees / FULL_TURN,
@@ -277,8 +277,8 @@ function pointer(boxes: PartBoxes, size: number, dial: KnobDial, scene: KnobScen
       kind: 'shadow',
       shape,
       layers: [
-        shadow([0, 0], 0, POINTER_RING, withAlpha(light.shadow.color, POINTER_RING_ALPHA * light.shadow.strength)),
-        shadow([0, 0], POINTER_BLUR, 0, withAlpha(light.shadow.color, POINTER_BLUR_ALPHA * light.shadow.strength)),
+        shadow([0, 0], 0, POINTER_RING, withAlpha(light.shadow.color, POINTER_RING_ALPHA * light.shadow.occlusion)),
+        shadow([0, 0], POINTER_BLUR, 0, withAlpha(light.shadow.color, POINTER_BLUR_ALPHA * light.shadow.occlusion)),
       ],
       clipOut: false,
       clip: null,

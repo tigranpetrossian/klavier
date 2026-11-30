@@ -6,6 +6,7 @@ import type { PartBoxes } from '../canvas-registry';
 import {
   dropShadows,
   fill,
+  highlightOf,
   inset,
   lightsOn,
   linear,
@@ -14,6 +15,7 @@ import {
   opaque,
   rgbOf,
   scale,
+  shadeOf,
   shadow,
   solid,
   stops,
@@ -110,6 +112,7 @@ function paintKey(
       )
     ),
     fill(padding, lit(rgbOf(material.cap), material, frame.face)),
+    inset(padding, shadow([0, 0], 0, DIM_SPREAD, withAlpha(light.shadow.color, look.dim))),
     ...lights.flatMap((term) => bevels(padding, term, light, material, look)).toReversed(),
   ];
   return [
@@ -124,8 +127,8 @@ function keyLook(light: LightField, material: KeyMaterial, press: KeyPress): Key
     height: material.shadow.reach * (1 - pressed),
     sink: material.press * press.depth,
     dim: material.pressedShade * press.depth,
-    gloss: material.edge.highlight * light.highlight * (1 - pressed),
-    edgeShade: material.edge.shadow * light.shadow.strength * (1 - pressed),
+    gloss: material.edge.highlight * (1 - pressed),
+    edgeShade: material.edge.shadow * (1 - pressed),
   };
 }
 
@@ -159,26 +162,25 @@ function bevels(padding: Shape, term: LocalLight, light: LightField, material: K
   const bevel = material.bevel;
   const shade = light.shadow.color;
   return [
-    shadow(term.shade, RIM_BLUR, 0, withAlpha(term.color, RIM_ALPHA * look.gloss * term.gloss)),
+    shadow(term.shade, RIM_BLUR, 0, withAlpha(term.color, RIM_ALPHA * look.gloss * highlightOf(term, light))),
     shadow(
       scale(term.shade, bevel),
       bevel * BEVEL_BLUR,
       0,
-      withAlpha(term.color, BEVEL_HIGHLIGHT * look.gloss * term.gloss)
+      withAlpha(term.color, BEVEL_HIGHLIGHT * look.gloss * highlightOf(term, light))
     ),
     shadow(
       scale(term.toward, bevel),
       bevel * BEVEL_BLUR,
       0,
-      withAlpha(shade, BEVEL_SHADOW * look.edgeShade * term.darkness)
+      withAlpha(shade, BEVEL_SHADOW * look.edgeShade * shadeOf(term, light))
     ),
     shadow(
       scale(term.shade, look.sink * SINK_REACH),
       look.sink,
       0,
-      withAlpha(shade, SINK_ALPHA * light.shadow.strength * term.darkness)
+      withAlpha(shade, SINK_ALPHA * shadeOf(term, light))
     ),
-    shadow([0, 0], 0, DIM_SPREAD, withAlpha(shade, look.dim)),
   ].map((layer) => inset(padding, layer));
 }
 

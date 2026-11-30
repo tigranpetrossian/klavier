@@ -1,3 +1,5 @@
+import type { SliderCurve } from '@/lib/tuner/ui';
+
 export type Unit = '' | 'px' | 'em';
 
 export type NumberSpec = {
@@ -23,7 +25,17 @@ export type ConstantSpec = {
 };
 
 export type FieldInput =
-  | { kind: 'number'; min: number; max: number; step: number }
+  | {
+      kind: 'number';
+      min: number;
+      max: number;
+      step: number;
+      suffix?: string;
+      allowedUnits?: string[];
+      scale?: number;
+      precision?: number;
+      curve?: SliderCurve;
+    }
   | { kind: 'angle' }
   | { kind: 'color' }
   | { kind: 'switch' };
@@ -42,11 +54,9 @@ const FINE_STEP = 0.01;
 const DEFAULT_STRENGTH_MAX = 2;
 const RECESS_SCALE_MAX = 4;
 const SHADOW_SCALE_MAX = 4;
-const INTENSITY_MAX = 3;
-const LIGHT_SIZE_MAX = 2;
-const FALLOFF_MAX = 4;
 const DOME_MAX = 2;
-const GLOSS_MAX = 8;
+const PERCENT = 100;
+const TIMES = { suffix: '×', allowedUnits: ['x'] };
 const RIG = 'light.rig';
 const BACKDROP = 'kit.backdrop';
 const SURFACE = 'kit.surface';
@@ -59,30 +69,45 @@ const SCREEN = 'kit.screen';
 const LAMP = 'kit.lamp';
 const COLOR: FieldInput = { kind: 'color' };
 const GRAIN_SIZE: FieldInput = { kind: 'number', min: 128, max: 1024, step: 8 };
-const ELEVATION: FieldInput = { kind: 'number', min: 5, max: 90, step: 1 };
-const DISTANCE: FieldInput = { kind: 'number', min: 0.2, max: 30, step: 0.1 };
+const EXPOSURE: FieldInput = { kind: 'number', min: -1, max: 1, step: 0.1, suffix: 'EV' };
+const INTENSITY: FieldInput = { kind: 'number', min: 0.1, max: 20, step: 0.01, curve: 'log' };
+const AMBIENT_INTENSITY: FieldInput = { kind: 'number', min: 0.02, max: 2, step: 0.01, curve: 'log' };
+const FALLOFF: FieldInput = { kind: 'number', min: 0, max: 2, step: 0.05, suffix: 'EV' };
+const ELEVATION: FieldInput = { kind: 'number', min: 10, max: 90, step: 1, suffix: '°' };
+const LIGHT_SIZE: FieldInput = { kind: 'number', min: 2, max: 90, step: 0.1, suffix: '°', curve: 'log' };
+const DISTANCE: FieldInput = { kind: 'number', min: 2, max: 50, step: 0.1, ...TIMES, curve: 'log' };
+const DEPTH: FieldInput = { kind: 'number', min: 0.25, max: 4, step: 0.01, ...TIMES, curve: 'log' };
+const AMOUNT: FieldInput = percent(DEFAULT_STRENGTH_MAX);
 
 export const SECTIONS: readonly SectionSpec[] = [
+  {
+    title: 'Tone',
+    open: true,
+    rows: [
+      field(RIG, 'exposure', 'Exposure', EXPOSURE),
+      field(RIG, 'highlights', 'Highlights', AMOUNT),
+      field(RIG, 'shadows', 'Shadows', AMOUNT),
+    ],
+  },
   {
     title: 'Lighting',
     open: true,
     tabs: [
-      { title: 'Key', rows: [...lightFields('key'), color('--ink-color', 'Ink')] },
+      { title: 'Key', rows: lightFields('key') },
       { title: 'Fill', rows: lightFields('fill') },
       {
         title: 'Ambient',
-        rows: [field(RIG, 'ambient.intensity', 'Intensity', fine(1)), field(RIG, 'ambient.color', 'Color', COLOR)],
+        rows: [
+          field(RIG, 'ambient.intensity', 'Intensity', AMBIENT_INTENSITY),
+          field(RIG, 'ambient.color', 'Color', COLOR),
+        ],
       },
       {
         title: 'Shadow',
         rows: [
-          field(RIG, 'shadow.strength', 'Strength', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'shadow.penumbra', 'Penumbra', fine(SHADOW_SCALE_MAX)),
-          field(RIG, 'shadow.reach', 'Reach', fine(SHADOW_SCALE_MAX)),
           field(RIG, 'shadow.color', 'Color', COLOR),
-          field(RIG, 'contact.strength', 'Contact strength', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'contact.size', 'Contact size', fine(SHADOW_SCALE_MAX)),
-          field(RIG, 'highlight', 'Highlight', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'shadow.depth', 'Depth', DEPTH),
+          field(RIG, 'shadow.occlusion', 'Occlusion', AMOUNT),
         ],
       },
     ],
@@ -105,7 +130,7 @@ export const SECTIONS: readonly SectionSpec[] = [
     open: true,
     rows: [
       field(SURFACE, 'color', 'Color', COLOR),
-      field(SURFACE, 'gloss', 'Gloss', fine(GLOSS_MAX)),
+      field(SURFACE, 'roughness', 'Roughness', fine(1)),
       field(SURFACE, 'edge', 'Edge', COLOR),
       px('--surface-radius', 'Radius', 0, 64),
       px('--surface-padding', 'Padding', 12, 64),
@@ -133,6 +158,7 @@ export const SECTIONS: readonly SectionSpec[] = [
     title: 'Legend',
     open: false,
     rows: [
+      color('--ink-color', 'Ink'),
       px('--legend-size', 'Size', 8, 16, 0.5),
       number('--legend-weight', 'Weight', 300, 800, 10),
       number('--legend-tracking', 'Tracking', -0.06, 0.12, 0.001, 'em'),
@@ -292,14 +318,13 @@ function strength(name: string, label: string, max = DEFAULT_STRENGTH_MAX): Numb
 function lightFields(light: 'key' | 'fill'): FieldSpec[] {
   return [
     field(RIG, `${light}.enabled`, 'On', { kind: 'switch' }),
-    field(RIG, `${light}.angle`, 'Angle', { kind: 'angle' }),
-    field(RIG, `${light}.elevation`, 'Elevation', ELEVATION),
+    field(RIG, `${light}.intensity`, 'Intensity', INTENSITY),
+    field(RIG, `${light}.angle`, 'Direction', { kind: 'angle' }),
+    field(RIG, `${light}.elevation`, 'Height', ELEVATION),
+    field(RIG, `${light}.size`, 'Size', LIGHT_SIZE),
     field(RIG, `${light}.distance`, 'Distance', DISTANCE),
-    field(RIG, `${light}.size`, 'Size', fine(LIGHT_SIZE_MAX)),
-    field(RIG, `${light}.intensity`, 'Intensity', fine(INTENSITY_MAX)),
+    field(RIG, `${light}.falloff`, 'Falloff', FALLOFF),
     field(RIG, `${light}.color`, 'Color', COLOR),
-    field(RIG, `${light}.falloff`, 'Falloff', fine(FALLOFF_MAX)),
-    field(RIG, `${light}.shadow`, 'Shadow', fine(DEFAULT_STRENGTH_MAX)),
   ];
 }
 
@@ -320,7 +345,7 @@ function edgeFields(id: string): FieldSpec[] {
 }
 
 function finishFields(id: string): FieldSpec[] {
-  return [field(id, 'gloss', 'Gloss', fine(GLOSS_MAX)), field(id, 'dome', 'Dome', fine(DOME_MAX))];
+  return [field(id, 'roughness', 'Roughness', fine(1)), field(id, 'dome', 'Dome', fine(DOME_MAX))];
 }
 
 function recessFields(id: string, response: string, part: string): FieldSpec[] {
@@ -346,6 +371,10 @@ function field(id: string, path: string, label: string, input: FieldInput): Fiel
 
 function fine(max: number, min = 0): FieldInput {
   return { kind: 'number', min, max, step: FINE_STEP };
+}
+
+function percent(max: number): FieldInput {
+  return { kind: 'number', min: 0, max, step: FINE_STEP, scale: PERCENT, precision: 0, suffix: '%' };
 }
 
 function constant(id: string, label: string, min: number, max: number, step: number, fallback: number): ConstantSpec {

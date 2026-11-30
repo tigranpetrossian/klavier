@@ -87,7 +87,17 @@ function FieldRow({ spec }: { spec: FieldSpec }) {
   }
   return (
     <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-      <SliderField {...control} min={input.min} max={input.max} step={input.step} />
+      <SliderField
+        {...control}
+        min={input.min}
+        max={input.max}
+        step={input.step}
+        suffix={input.suffix}
+        allowedUnits={input.allowedUnits}
+        scale={input.scale}
+        precision={input.precision}
+        curve={input.curve}
+      />
     </LabeledRow>
   );
 }

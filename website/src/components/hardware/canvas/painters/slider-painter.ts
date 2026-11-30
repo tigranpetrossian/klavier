@@ -97,7 +97,7 @@ function paintThumb(
   const [main] = lights;
   const travel = TRAVEL_ANGLE[orientation];
   const outer: ShadowLayer[] = [
-    shadow([0, 0], 0, OUTLINE, withAlpha(light.shadow.color, OUTLINE_ALPHA * light.shadow.strength)),
+    shadow([0, 0], 0, OUTLINE, withAlpha(light.shadow.color, OUTLINE_ALPHA * light.shadow.occlusion)),
     ...dropShadows(DROPS, lights, light, {
       height: material.shadow.reach,
       response: material.shadow,
@@ -192,8 +192,8 @@ function paintTick(marks: readonly Shape[], rank: 'major' | 'minor', ink: Rgb, m
 }
 
 function scoopStops(main: LocalLight, light: LightField, material: SliderMaterial) {
-  const hi = Math.min(1, material.scoop * light.highlight);
-  const lo = Math.min(1, material.scoop * light.shadow.strength);
+  const hi = material.scoop * highlightOf(main, light);
+  const lo = material.scoop * shadeOf(main, light);
   return stops(
     ...SCOOP.map(([at, tone, alpha]): [number, Rgba] => [
       at,
@@ -228,8 +228,8 @@ function ridges(
     ...inflate(padding, -RIDGE_INSET),
     radii: [RIDGE_RADIUS, RIDGE_RADIUS, RIDGE_RADIUS, RIDGE_RADIUS] as const,
   };
-  const shade = withAlpha(light.shadow.color, RIDGE_ALPHA * material.ridges * light.shadow.strength);
-  const glint = withAlpha(main.color, RIDGE_ALPHA * material.ridges * light.highlight);
+  const shade = withAlpha(light.shadow.color, RIDGE_ALPHA * material.ridges * shadeOf(main, light));
+  const glint = withAlpha(main.color, RIDGE_ALPHA * material.ridges * highlightOf(main, light));
   const length = travel === TRAVEL_ANGLE.vertical ? area.height : area.width;
   const at = (px: number) => px / Math.max(1e-6, length);
   const [clear, dark, bright] = RIDGE_STOPS;
@@ -290,8 +290,8 @@ function line(padding: Shape, orientation: Orientation, light: LightField, mater
       kind: 'shadow',
       shape: rounded,
       layers: [
-        shadow([0, 0], 0, OUTLINE, withAlpha(light.shadow.color, LINE_RING_ALPHA * light.shadow.strength)),
-        shadow([0, 0], LINE_BLUR, 0, withAlpha(light.shadow.color, LINE_BLUR_ALPHA * light.shadow.strength)),
+        shadow([0, 0], 0, OUTLINE, withAlpha(light.shadow.color, LINE_RING_ALPHA * light.shadow.occlusion)),
+        shadow([0, 0], LINE_BLUR, 0, withAlpha(light.shadow.color, LINE_BLUR_ALPHA * light.shadow.occlusion)),
       ],
       clipOut: false,
       clip: null,

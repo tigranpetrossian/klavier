@@ -2,63 +2,60 @@ import { tunable, type Color } from '@/lib/tuner/tunable';
 
 type Light = {
   enabled: boolean;
+  intensity: number;
   angle: number;
   elevation: number;
-  distance: number;
   size: number;
-  intensity: number;
-  color: Color;
+  distance: number;
   falloff: number;
-  shadow: number;
+  color: Color;
 };
 
 type AmbientLight = { intensity: number; color: Color };
 
-type ShadowSettings = { color: Color; strength: number; penumbra: number; reach: number };
-
-type ContactShadow = { strength: number; size: number };
+type ShadowSettings = { color: Color; depth: number; occlusion: number };
 
 type LampLight = { color: Color; glow: number; idleTint: number };
 
 type LightRigSettings = {
+  exposure: number;
+  highlights: number;
+  shadows: number;
   key: Light;
   fill: Light;
   ambient: AmbientLight;
   shadow: ShadowSettings;
-  contact: ContactShadow;
-  highlight: number;
   lamp: LampLight;
 };
 
 const LIGHT_RIG = tunable<LightRigSettings>('light.rig', {
+  exposure: 0,
+  highlights: 1,
+  shadows: 1,
   key: {
     enabled: true,
-    angle: -55,
-    elevation: 45,
-    distance: 30,
-    size: 1,
-    intensity: 1.25,
+    intensity: 3.3,
+    angle: -33,
+    elevation: 20,
+    size: 13.9,
+    distance: 34,
+    falloff: 1.8,
     color: '#f0f2ee',
-    falloff: 0,
-    shadow: 1.2828,
   },
   fill: {
     enabled: false,
+    intensity: 0.4,
     angle: 64,
-    elevation: 59,
-    distance: 30,
-    size: 1,
-    intensity: 0.5,
+    elevation: 73,
+    size: 40,
+    distance: 20,
+    falloff: 0.2,
     color: '#f0f2ee',
-    falloff: 0,
-    shadow: 1,
   },
-  ambient: { intensity: 0.2, color: '#f0f2ee' },
-  shadow: { color: '#343632', strength: 1, penumbra: 1, reach: 1 },
-  contact: { strength: 1, size: 1 },
-  highlight: 0.96,
+  ambient: { intensity: 0.4, color: '#f0f2ee' },
+  shadow: { color: '#343632', depth: 1, occlusion: 1 },
   lamp: { color: '#e76026', glow: 0.1, idleTint: 0.14 },
 });
 
 export { LIGHT_RIG };
-export type { AmbientLight, ContactShadow, LampLight, Light, LightRigSettings, ShadowSettings };
+export type { AmbientLight, LampLight, Light, LightRigSettings, ShadowSettings };

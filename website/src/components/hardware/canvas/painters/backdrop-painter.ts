@@ -36,7 +36,7 @@ function paintBackdrop(
 }
 
 function glow(box: Shape, term: LocalLight, amount: number, page: Rgba): BodyLayer {
-  const lit = mixOklab([page[0], page[1], page[2]], WHITE, amount * term.gloss);
+  const lit = mixOklab([page[0], page[1], page[2]], WHITE, amount * term.weight);
   return {
     kind: 'fill',
     area: box,

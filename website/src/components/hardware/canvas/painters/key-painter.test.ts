@@ -14,6 +14,7 @@ const SURFACE: Rgb = [0.5, 0.52, 0.47];
 const RECESS = { material: RECESS_MATERIAL, surface: SURFACE };
 
 const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
+const FULL_FACE_SPREAD = 100;
 
 describe('paintKey', () => {
   it('drops its shadow and gloss once pressed', () => {
@@ -22,6 +23,15 @@ describe('paintKey', () => {
     const blur = (op: typeof up) => (op?.kind === 'shadow' ? op.layers.map((layer) => layer.blur) : []);
     expect(Math.max(...blur(up))).toBeGreaterThan(0);
     expect(blur(down).slice(-3)).toEqual([0, 0, 0]);
+  });
+
+  it('dims a pressed key once however many lights are on', () => {
+    const filled = field({ ...LIGHT_RIG, fill: { ...LIGHT_RIG.fill, enabled: true } });
+    const ops = paintKey(key(), filled, KEY_MATERIAL, RECESS, { depth: 1, sunk: true });
+    const dims = ops
+      .flatMap((op) => (op.kind === 'body' ? op.layers : []))
+      .filter((layer) => layer.kind === 'inset' && layer.shadow.spread > FULL_FACE_SPREAD);
+    expect(dims).toHaveLength(1);
   });
 });
 

@@ -6,6 +6,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "website", "dev"],
       "port": 3200
+    },
+    {
+      "name": "website-e8c2c45",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "/Users/tigran/www/klavier-e8c2c45/website", "exec", "next", "dev", "-p", "3201"],
+      "port": 3201
     }
   ]
 }

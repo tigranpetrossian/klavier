@@ -21,21 +21,22 @@ const PANEL_CENTER: Point = [0, 0, 0];
 
 function projectKit({ rig, materials }: KitSettings): KitProjection {
   const field = lightField(rig, stageOf(UNIT_PANEL));
-  const key = field === null ? null : lightsAt(field, PANEL_CENTER)[0];
-  const lit = (color: string, gloss: number) => litColor(field, color, gloss);
+  const main = field === null ? null : lightsAt(field, PANEL_CENTER)[0];
+  const lit = (color: string, roughness: number) => litColor(field, color, roughness);
+  const glint = main === null ? rig.key.color : hex(main.color);
   return {
-    ...projectShade(rig.key.angle),
-    '--glyph-shadow': `rgb(from ${rig.shadow.color} r g b / ${alpha(GLYPH_SHADOW_ALPHA * rig.shadow.strength * (key?.darkness ?? 1))})`,
-    '--glyph-highlight': `rgb(from ${rig.key.color} r g b / ${alpha(GLYPH_HIGHLIGHT_ALPHA * rig.highlight * (key?.gloss ?? 1))})`,
+    ...projectShade(main?.angle ?? rig.key.angle),
+    '--glyph-shadow': `rgb(from ${rig.shadow.color} r g b / ${alpha(GLYPH_SHADOW_ALPHA * rig.shadows * (main?.weight ?? 1))})`,
+    '--glyph-highlight': `rgb(from ${glint} r g b / ${alpha(GLYPH_HIGHLIGHT_ALPHA * rig.highlights * (main?.weight ?? 1))})`,
     '--lamp-color': rig.lamp.color,
     '--lamp-core': `color-mix(in oklab, ${rig.lamp.color} ${LAMP_CORE_SHARE}, white)`,
     '--knob-hole': String(materials.knob.holeSize),
     '--flat-edge': rig.shadow.color,
-    '--flat-surface': lit(materials.surface.color, materials.surface.gloss),
+    '--flat-surface': lit(materials.surface.color, materials.surface.roughness),
     '--flat-recess': materials.recess.floor,
-    '--flat-key': lit(materials.key.cap, materials.key.gloss),
-    '--flat-knob': lit(materials.knob.cap, materials.knob.gloss),
-    '--flat-slider': lit(materials.slider.cap, materials.slider.gloss),
+    '--flat-key': lit(materials.key.cap, materials.key.roughness),
+    '--flat-knob': lit(materials.knob.cap, materials.knob.roughness),
+    '--flat-slider': lit(materials.slider.cap, materials.slider.roughness),
     '--flat-screen': materials.screen.glass,
     '--flat-lamp': materials.lamp.housing,
     '--flat-meter-signal': materials.meter.signal,
@@ -52,10 +53,10 @@ function readKitSettings(): KitSettings {
   return { rig: LIGHT_RIG, materials: readKitMaterials() };
 }
 
-function litColor(field: LightField | null, color: string, gloss: number): string {
+function litColor(field: LightField | null, color: string, roughness: number): string {
   const albedo = parseColor(color);
   if (field === null || albedo === null) return color;
-  return hex(surfaceColor(field, [albedo[0], albedo[1], albedo[2]], gloss, PANEL_CENTER));
+  return hex(surfaceColor(field, [albedo[0], albedo[1], albedo[2]], roughness, PANEL_CENTER));
 }
 
 function hex(color: Rgb): string {

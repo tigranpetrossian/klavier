@@ -1,5 +1,5 @@
 const NUMBER_PRECISION = 12;
-const BIG_NUDGE_FACTOR = 10;
+export const BIG_NUDGE_FACTOR = 10;
 
 export type NumericDisplay = { precision: number; smallNudge: number; bigNudge: number };
 
@@ -8,7 +8,7 @@ export function numericDisplay(step: number, scale: number, precision?: number):
   return { precision: precision ?? decimalsOf(smallNudge), smallNudge, bigNudge: smallNudge * BIG_NUDGE_FACTOR };
 }
 
-function decimalsOf(value: number): number {
+export function decimalsOf(value: number): number {
   const text = String(value);
   const dot = text.indexOf('.');
   return dot === -1 ? 0 : text.length - dot - 1;

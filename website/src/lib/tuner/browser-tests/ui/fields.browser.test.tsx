@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { beforeEach, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
@@ -68,6 +69,98 @@ test('each value typed into a slider field is its own undo step', async () => {
   await session.act(() => session.result.current.undo());
 
   expect(pageValue('--size')).toBe('24px');
+});
+
+test('a log slider puts the geometric middle of its range in the middle of the track', async () => {
+  const changes: number[] = [];
+  const screen = await render(
+    <InPanel>
+      <Row.Root>
+        <Row.Field span={2}>
+          <Row.Label>Distance</Row.Label>
+          <SliderField
+            value={10}
+            onValueChange={(value) => changes.push(value)}
+            min={1}
+            max={100}
+            step={0.1}
+            curve="log"
+          />
+        </Row.Field>
+      </Row.Root>
+    </InPanel>
+  );
+  await openPanel();
+
+  await focusAndPress(
+    screen.getByRole('slider', { name: 'Distance' }).element(),
+    '{ArrowRight}{Shift>}{ArrowRight}{/Shift}{End}{Home}'
+  );
+
+  expect(changes).toEqual([10.5, 15.8, 100, 1]);
+});
+
+test('arrow keys keep moving a log slider where its track is coarser than its step, and undo each other', async () => {
+  const changes: number[] = [];
+  const screen = await render(
+    <InPanel>
+      <Row.Root>
+        <Row.Field span={2}>
+          <Row.Label>Depth</Row.Label>
+          <ControlledSlider min={0.25} max={4} step={0.01} start={0.25} changes={changes} />
+        </Row.Field>
+      </Row.Root>
+    </InPanel>
+  );
+  await openPanel();
+
+  await focusAndPress(
+    screen.getByRole('slider', { name: 'Depth' }).element(),
+    '{ArrowRight}{ArrowRight}{ArrowRight}{ArrowLeft}{PageUp}{PageDown}'
+  );
+
+  expect(changes).toEqual([0.26, 0.27, 0.28, 0.27, 0.36, 0.27]);
+});
+
+test('a disabled slider ignores keys pressed on its track', async () => {
+  const changes: number[] = [];
+  const screen = await render(
+    <InPanel>
+      <Row.Root>
+        <Row.Field span={2}>
+          <Row.Label>Locked</Row.Label>
+          <SliderField disabled value={5} onValueChange={(value) => changes.push(value)} min={0} max={10} />
+        </Row.Field>
+      </Row.Root>
+    </InPanel>
+  );
+  await openPanel();
+  const control = screen.getByRole('slider', { name: 'Locked' }).element().closest('.fp-SliderControl');
+  if (!(control instanceof HTMLElement)) throw new Error('The slider has no track');
+
+  await userEvent.click(control);
+  await userEvent.keyboard('{ArrowRight}{PageUp}');
+
+  expect(changes).toEqual([]);
+});
+
+test('shift with an arrow key moves a linear slider ten steps', async () => {
+  const changes: number[] = [];
+  const screen = await render(
+    <InPanel>
+      <Row.Root>
+        <Row.Field span={2}>
+          <Row.Label>Strength</Row.Label>
+          <SliderField value={1} onValueChange={(value) => changes.push(value)} min={0} max={2} step={0.01} />
+        </Row.Field>
+      </Row.Root>
+    </InPanel>
+  );
+  await openPanel();
+
+  await focusAndPress(screen.getByRole('slider', { name: 'Strength' }).element(), '{Shift>}{ArrowRight}{/Shift}');
+
+  expect(changes).toEqual([1.1]);
 });
 
 test('double-clicking the slider thumb resets the value to its default', async () => {
@@ -204,5 +297,16 @@ function BoundFields() {
         </Row.Field>
       </Row.Root>
     </>
+  );
+}
+
+function ControlledSlider(props: { min: number; max: number; step: number; start: number; changes: number[] }) {
+  const [value, setValue] = useState(props.start);
+  const change = (next: number) => {
+    props.changes.push(next);
+    setValue(next);
+  };
+  return (
+    <SliderField value={value} onValueChange={change} min={props.min} max={props.max} step={props.step} curve="log" />
   );
 }

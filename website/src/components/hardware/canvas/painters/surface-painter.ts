@@ -59,14 +59,14 @@ function paintSurface(box: Shape, light: LightField, material: SurfaceMaterial):
     }),
   ];
   const layers: BodyLayer[] = [
-    fill(box, lit(rgbOf(material.color), { gloss: material.gloss, dome: FLAT }, box)),
+    fill(box, lit(rgbOf(material.color), { roughness: material.roughness, dome: FLAT }, box)),
     inset(
       box,
       shadow(
         [0, 0],
         VIGNETTE_BLUR,
         0,
-        withAlpha(light.shadow.color, VIGNETTE_ALPHA * material.vignette * light.shadow.strength)
+        withAlpha(light.shadow.color, VIGNETTE_ALPHA * material.vignette * light.shadow.occlusion)
       )
     ),
     ...lights.flatMap((term) => chamfers(box, term, light, material.chamfer)).toReversed(),

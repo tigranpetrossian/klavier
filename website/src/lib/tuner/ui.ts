@@ -33,6 +33,7 @@ export { Section } from './ui/section';
 export { SegmentedField, type SegmentedFieldProps, type SegmentedOption } from './ui/segmented-field';
 export { SelectField, type SelectFieldProps, type SelectOption } from './ui/select-field';
 export { SliderField, type SliderFieldProps } from './ui/slider-field';
+export type { SliderCurve } from './ui/slider-curve';
 export { SwitchField, type SwitchFieldProps } from './ui/switch-field';
 export { TextField, type TextFieldProps } from './ui/text-field';
 export { TUNER_SCOPE_CLASS_NAME } from './ui/tuner-scope';

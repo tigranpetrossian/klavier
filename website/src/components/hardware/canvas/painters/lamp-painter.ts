@@ -56,7 +56,7 @@ function paintLamp(box: Shape, light: LightField, material: LampMaterial, glow: 
       layers: [
         fill(box, { kind: 'solid', color: opaque(housing) }),
         inset(box, shadow(main.shade, 1, 0, withAlpha(shade, BEZEL_SHADOW * shadeOf(main, light)))),
-        inset(box, shadow([0, 0], 1, 1, withAlpha(shade, BEZEL_SHADOW * light.shadow.strength))),
+        inset(box, shadow([0, 0], 1, 1, withAlpha(shade, BEZEL_SHADOW * light.shadow.occlusion))),
       ],
       clip: null,
       covered: null,

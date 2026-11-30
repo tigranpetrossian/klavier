@@ -38,7 +38,7 @@ type Paint =
   | {
       readonly kind: 'lit';
       readonly albedo: Rgba;
-      readonly gloss: number;
+      readonly roughness: number;
       readonly dome: number;
       readonly height: number;
       readonly frame: CssBox;
@@ -160,10 +160,10 @@ function packLights(field: LightField): Float32Array {
   const writer = vectorWriter(LIGHT_VECTORS);
   const lights = field.lights.slice(0, MAX_LIGHTS);
   writer.push(...field.eye, lights.length);
-  writer.push(...field.ambient.radiance, field.stage.radius);
+  writer.push(...field.ambient.radiance, field.highlights);
   for (const light of lights) {
-    writer.push(...light.position, light.size);
-    writer.push(...light.radiance, light.falloff);
+    writer.push(...light.position, light.width);
+    writer.push(...light.radiance, light.rate);
     writer.push(light.nearest, 0, 0, 0);
   }
   while (writer.length < LIGHT_VECTORS) writer.push(0, 0, 0, 0);
@@ -231,7 +231,7 @@ function writePaint(writer: VectorWriter, paint: Paint): void {
     const { albedo, frame } = paint;
     writer.push(PAINT_KINDS.lit, 0, 0, 0);
     writer.push(...linearRgb([albedo[0], albedo[1], albedo[2]]), Math.min(1, Math.max(0, albedo[3])));
-    writer.push(paint.gloss, paint.dome, paint.height, 0);
+    writer.push(paint.roughness, paint.dome, paint.height, 0);
     writer.push(frame.x + frame.width / 2, frame.y + frame.height / 2, frame.width / 2, frame.height / 2);
     return;
   }

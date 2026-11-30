@@ -16,7 +16,7 @@ type Lift = {
   readonly color: Rgb;
 };
 
-type Finish = { readonly gloss: number; readonly dome: number };
+type Finish = { readonly roughness: number; readonly dome: number };
 
 const TRANSPARENT: Rgba = [0, 0, 0, 0];
 const BLACK: Rgb = [0, 0, 0];
@@ -79,7 +79,7 @@ function conic(center: Vector, from: number, list: readonly GradientStop[], repe
 }
 
 function lit(albedo: Rgb, finish: Finish, frame: CssBox): Paint {
-  return { kind: 'lit', albedo: opaque(albedo), gloss: finish.gloss, dome: finish.dome, height: 0, frame };
+  return { kind: 'lit', albedo: opaque(albedo), roughness: finish.roughness, dome: finish.dome, height: 0, frame };
 }
 
 function inset(area: Shape, layer: ShadowLayer): BodyLayer {
@@ -111,31 +111,32 @@ function lightsOn(field: LightField, box: CssBox): LocalLights {
 }
 
 function highlightOf(light: LocalLight, field: LightField): number {
-  return light.gloss * field.highlight;
+  return light.weight * field.highlights;
 }
 
 function shadeOf(light: LocalLight, field: LightField): number {
-  return light.darkness * field.shadow.strength;
+  return light.weight * field.shadows;
 }
 
 function dropShadows(stack: DropStack, lights: LocalLights, field: LightField, lift: Lift): ShadowLayer[] {
   const [contact, ...cast] = stack;
   const [key] = lights;
-  const { height, response, spread, color } = lift;
+  const { response, spread, color } = lift;
+  const height = lift.height * field.shadow.depth;
   return [
     shadow(
       scale(key.shade, contact.distance * height * key.slope),
-      contact.blur * height * field.contact.size,
+      contact.blur * height,
       spread,
-      withAlpha(color, contact.alpha * field.contact.strength * response.contact)
+      withAlpha(color, contact.alpha * field.shadow.occlusion * response.contact)
     ),
     ...lights.flatMap((light) =>
       cast.map((layer) =>
         shadow(
-          scale(light.shade, layer.distance * height * field.shadow.reach * light.slope),
-          layer.blur * height * field.shadow.penumbra * response.penumbra * light.penumbra,
+          scale(light.shade, layer.distance * height * light.slope),
+          layer.blur * height * response.penumbra * light.penumbra,
           spread,
-          withAlpha(color, layer.alpha * field.shadow.strength * response.strength * light.darkness)
+          withAlpha(color, layer.alpha * response.strength * shadeOf(light, field))
         )
       )
     ),

@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import type { KitTokens } from '../kit-tokens';
+import type { KitTokens, Rgb, Rgba } from '../kit-tokens';
 import { lightField, type LightField } from '../light-model';
 import { LIGHT_RIG, type Light, type LightRigSettings } from '../light-rig';
 import { readKitMaterials } from '../materials';
-import type { PaintOp, ShadowLayer, Shape } from '../paint-ops';
+import type { BodyLayer, PaintOp, ShadowLayer, Shape } from '../paint-ops';
 import type { CanvasPart, MeasuredPart, PartBoxes } from '../canvas-registry';
 import { paintParts, stageOfParts } from './paint-parts';
 
 const TOKENS: KitTokens = { pageColor: [0.09, 0.098, 0.086], inkColor: [0.933, 0.949, 0.914], capLength: 40 };
 const UNLIT_FILL: LightRigSettings = {
   ...LIGHT_RIG,
-  fill: { ...LIGHT_RIG.fill, enabled: false, angle: 123, elevation: 20, intensity: 0.9, color: '#ff0000' },
+  fill: { ...LIGHT_RIG.fill, enabled: false, angle: 123, elevation: 20, intensity: 7, color: '#ff0000' },
 };
-const CLOSE: Light = { ...LIGHT_RIG.key, angle: 0, elevation: 80, distance: 0.3 };
+const CLOSE: Light = { ...LIGHT_RIG.key, angle: 0, elevation: 85, distance: 2 };
+const KNOB_CAST_LAYERS = 3;
 const LEFT_KNOB = 14;
 const RIGHT_KNOB = 7;
 const PARTS: readonly MeasuredPart[] = [
@@ -53,11 +54,58 @@ describe('paintParts', () => {
     expect(longestShadow(ops, RIGHT_KNOB).offset[0]).toBeGreaterThan(0);
   });
 
-  it('fades cast shadows but keeps contact shadows as ambient light rises', () => {
-    const flat = paint({ ...LIGHT_RIG, ambient: { ...LIGHT_RIG.ambient, intensity: 0.7 } });
+  it('fades cast shadows but keeps contact shadows as the ambient light rises', () => {
+    const flat = paint({ ...LIGHT_RIG, ambient: { ...LIGHT_RIG.ambient, intensity: 1.5 } });
     const lit = paint(LIGHT_RIG);
     expect(longestShadow(flat, RIGHT_KNOB).color[3]).toBeLessThan(longestShadow(lit, RIGHT_KNOB).color[3]);
     expect(contactShadow(flat, RIGHT_KNOB).color[3]).toBe(contactShadow(lit, RIGHT_KNOB).color[3]);
+  });
+
+  it('scales cast shadows with Shadows and leaves contact shadows alone', () => {
+    const deep = paint({ ...LIGHT_RIG, shadows: 2 });
+    const lit = paint(LIGHT_RIG);
+    expect(longestShadow(deep, RIGHT_KNOB).color[3]).toBeCloseTo(2 * longestShadow(lit, RIGHT_KNOB).color[3], 9);
+    expect(contactShadow(deep, RIGHT_KNOB)).toEqual(contactShadow(lit, RIGHT_KNOB));
+  });
+
+  it('scales contact shadows with Occlusion and leaves cast shadows alone', () => {
+    const open = paint({ ...LIGHT_RIG, shadow: { ...LIGHT_RIG.shadow, occlusion: 0.5 } });
+    const lit = paint(LIGHT_RIG);
+    expect(contactShadow(open, RIGHT_KNOB).color[3]).toBeCloseTo(contactShadow(lit, RIGHT_KNOB).color[3] / 2, 9);
+    expect(longestShadow(open, RIGHT_KNOB)).toEqual(longestShadow(lit, RIGHT_KNOB));
+  });
+
+  it('stretches shadows with Depth without darkening them', () => {
+    const deep = longestShadow(paint({ ...LIGHT_RIG, shadow: { ...LIGHT_RIG.shadow, depth: 2 } }), RIGHT_KNOB);
+    const lit = longestShadow(paint(LIGHT_RIG), RIGHT_KNOB);
+    expect(deep.offset[0]).toBeCloseTo(2 * lit.offset[0], 9);
+    expect(deep.offset[1]).toBeCloseTo(2 * lit.offset[1], 9);
+    expect(deep.blur).toBeCloseTo(2 * lit.blur, 9);
+    expect(deep.color[3]).toBe(lit.color[3]);
+  });
+
+  it('takes every painted glint away with Highlights and leaves the shadows', () => {
+    const matte = paint({ ...LIGHT_RIG, highlights: 0 });
+    const lit = paint(LIGHT_RIG);
+    const glint = mainLightColor(LIGHT_RIG);
+    expect(glintAlpha(lit, glint)).toBeGreaterThan(0);
+    expect(glintAlpha(matte, glint)).toBe(0);
+    expect(longestShadow(matte, RIGHT_KNOB)).toEqual(longestShadow(lit, RIGHT_KNOB));
+  });
+
+  it('brightens the brushed metal glints in step with Highlights', () => {
+    const glint = mainLightColor(LIGHT_RIG);
+    const brushed = (highlights: number) => brushedGlintAlpha(paint({ ...LIGHT_RIG, highlights }), glint);
+    expect(brushed(1.4)).toBeCloseTo(1.4 * brushed(1), 9);
+  });
+
+  it('paints a lone fill light exactly like a key light in the same place', () => {
+    const soloFill = {
+      ...LIGHT_RIG,
+      key: { ...LIGHT_RIG.key, enabled: false },
+      fill: { ...LIGHT_RIG.fill, ...LIGHT_RIG.key },
+    };
+    expect(paint(soloFill)).toEqual(paint(LIGHT_RIG));
   });
 
   it('lights the panel the same in a larger window', () => {
@@ -100,9 +148,42 @@ function longestShadow(ops: readonly PaintOp[], id: number): ShadowLayer {
 
 function contactShadow(ops: readonly PaintOp[], id: number): ShadowLayer {
   const layers = knobShadow(ops, id);
-  const layer = layers.at(-4);
+  const layer = layers.at(-KNOB_CAST_LAYERS - 1);
   if (layer === undefined) throw new Error('no knob shadow');
   return layer;
+}
+
+function mainLightColor(settings: LightRigSettings): Rgb {
+  return field(PARTS, settings).lights[0].color;
+}
+
+function glintAlpha(ops: readonly PaintOp[], color: Rgb): number {
+  return alphaOf(bodyLayers(ops).flatMap(layerColors), color);
+}
+
+function brushedGlintAlpha(ops: readonly PaintOp[], color: Rgb): number {
+  const conicStops = bodyLayers(ops).flatMap((layer) =>
+    layer.kind === 'fill' && layer.paint.kind === 'conic' ? layer.paint.stops.map((stop) => stop.color) : []
+  );
+  return alphaOf(conicStops, color);
+}
+
+function bodyLayers(ops: readonly PaintOp[]): readonly BodyLayer[] {
+  return ops.flatMap((op) => (op.kind === 'body' ? op.layers : []));
+}
+
+function alphaOf(colors: readonly Rgba[], color: Rgb): number {
+  return colors
+    .filter((rgba) => rgba[0] === color[0] && rgba[1] === color[1] && rgba[2] === color[2])
+    .reduce((sum, rgba) => sum + rgba[3], 0);
+}
+
+function layerColors(layer: BodyLayer): readonly Rgba[] {
+  if (layer.kind === 'inset') return [layer.shadow.color];
+  if (layer.kind !== 'fill') return [];
+  const { paint: fillPaint } = layer;
+  if (fillPaint.kind === 'solid') return [fillPaint.color];
+  return fillPaint.kind === 'lit' ? [] : fillPaint.stops.map((stop) => stop.color);
 }
 
 function field(parts: readonly MeasuredPart[], settings: LightRigSettings): LightField {

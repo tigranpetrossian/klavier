@@ -24,7 +24,7 @@ type BackdropMaterial = { glow: number; grain: Grain };
 
 type SurfaceMaterial = {
   color: Color;
-  gloss: number;
+  roughness: number;
   edge: Color;
   thickness: number;
   chamfer: number;
@@ -50,7 +50,7 @@ type KeyBayMaterial = { recess: RecessResponse; reach: number; grain: Grain };
 type KeyMaterial = {
   cap: Color;
   wall: Color;
-  gloss: number;
+  roughness: number;
   dome: number;
   shadow: ShadowResponse;
   edge: EdgeResponse;
@@ -70,7 +70,7 @@ type KnobScale = { gap: number; arcWidth: number; dotSize: number; printed: numb
 type KnobMaterial = {
   cap: Color;
   wall: Color;
-  gloss: number;
+  roughness: number;
   dome: number;
   holeSize: number;
   shadow: ShadowResponse;
@@ -90,7 +90,7 @@ type SliderMaterial = {
   cap: Color;
   wall: Color;
   line: Color;
-  gloss: number;
+  roughness: number;
   dome: number;
   shadow: ShadowResponse;
   edge: EdgeResponse;
@@ -147,8 +147,8 @@ const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', {
 });
 
 const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
-  color: '#83877d',
-  gloss: 1,
+  color: '#81847b',
+  roughness: 0.45,
   edge: '#50534c',
   thickness: 3,
   chamfer: 1,
@@ -206,11 +206,11 @@ const KEY_BAY_MATERIAL = tunable<KeyBayMaterial>('kit.keyBay', {
 });
 
 const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
-  cap: '#dfd6d5',
+  cap: '#c7bfbe',
   wall: '#6f6b65',
-  gloss: 0,
+  roughness: 1,
   dome: 0.13,
-  shadow: { strength: 1, penumbra: 1, reach: 1.5, contact: 1 },
+  shadow: { strength: 0.5, penumbra: 1, reach: 0.75, contact: 1 },
   edge: { highlight: 1, shadow: 1 },
   bevel: 0.5,
   press: 2,
@@ -231,12 +231,12 @@ const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
 });
 
 const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
-  cap: '#cdc5c3',
+  cap: '#b5aeab',
   wall: '#625e58',
-  gloss: 0,
+  roughness: 1,
   dome: 0.12,
   holeSize: 0.02,
-  shadow: { strength: 1, penumbra: 1, reach: 0.215, contact: 1 },
+  shadow: { strength: 1.53, penumbra: 1.05, reach: 0.05, contact: 1 },
   edge: { highlight: 1, shadow: 1 },
   wallShade: 0.6,
   bevel: 0.5,
@@ -244,7 +244,7 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
   streaks: 0,
   pointer: { color: '#f6f5f0', length: 0.19, width: 0.024, inset: 0.09 },
   scale: { gap: 9, arcWidth: 2, dotSize: 2.5, printed: 0.5 },
-  hole: { depth: 1.15, highlight: 0.45, shadow: 1.15, softness: 1 },
+  hole: { depth: 1.15, highlight: 0.2, shadow: 1.15, softness: 1 },
   arc: { depth: 0.75, highlight: 0.55, shadow: 0.92, softness: 1 },
   grain: {
     amount: 0,
@@ -259,12 +259,12 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
 });
 
 const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
-  cap: '#d7d0cd',
+  cap: '#c3bcb9',
   wall: '#6f6b65',
   line: '#b8b8b8',
-  gloss: 0,
+  roughness: 1,
   dome: 0,
-  shadow: { strength: 1, penumbra: 1, reach: 5, contact: 1 },
+  shadow: { strength: 0.3, penumbra: 1, reach: 3, contact: 1 },
   edge: { highlight: 1, shadow: 1 },
   bevel: 2,
   scoop: 1,

@@ -1,10 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { blurredDisk } from './blurred-disk';
-import { packOps, type PackedOp, type ShadowLayer, type ShadowOp, type Shape } from './paint-ops';
+import { lightField, stageOf } from './light-model';
+import { LIGHT_RIG } from './light-rig';
+import {
+  LIGHT_VECTORS,
+  packLights,
+  packOps,
+  type PackedOp,
+  type ShadowLayer,
+  type ShadowOp,
+  type Shape,
+} from './paint-ops';
 
 const VISIBLE_ALPHA = 0.5 / 255;
 const KNOB: Shape = { x: 100, y: 100, width: 80, height: 80, radii: [40, 40, 40, 40], rotation: 0 };
 const CONTACT: ShadowLayer = { offset: [0, 2], blur: 4, spread: 0, color: [0, 0, 0, 0.6] };
+
+describe('packLights', () => {
+  it('packs the eye, the exposed ambient light with the highlights, then each light as place, tone and nearest panel distance', () => {
+    const field = lightField(
+      { ...LIGHT_RIG, highlights: 1.5, fill: { ...LIGHT_RIG.fill, enabled: true } },
+      stageOf(KNOB)
+    );
+    if (field === null) throw new Error('unreadable rig');
+    const packed = Array.from(packLights(field));
+    expect(packed).toHaveLength(LIGHT_VECTORS * 4);
+    expect(packed.slice(0, 8)).toEqual(
+      [...field.eye, 2, ...field.ambient.radiance, 1.5].map((value) => expect.closeTo(value, 4))
+    );
+    field.lights.forEach((light, index) => {
+      const start = 8 + index * 12;
+      expect(packed.slice(start, start + 12)).toEqual(
+        [...light.position, light.width, ...light.radiance, light.rate, light.nearest, 0, 0, 0].map((value) =>
+          expect.closeTo(value, 3)
+        )
+      );
+    });
+  });
+});
 
 describe('packOps', () => {
   it('draws nothing for a shadow too faint to change a pixel', () => {
