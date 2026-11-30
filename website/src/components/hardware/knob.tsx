@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { classNames } from './class-names';
 import { useCanvasPart } from './canvas/use-canvas-part';
 import { clamp, normalize, snapToStep } from './number-range';
@@ -13,6 +13,16 @@ const KNOB_DRAG_DISTANCE = tunable('knob.dragDistance', 180);
 const KNOB_FINE_FACTOR = tunable('knob.fineFactor', 0.2);
 const KNOB_DEFAULT_SIZE = 88;
 const KNOB_DOT_COUNT = 11;
+const KNOB_ADJUST_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+]);
 
 type KnobScale = 'none' | 'arc' | 'dots' | 'lit-dots';
 
@@ -38,6 +48,7 @@ function Knob(props: KnobProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const drag = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [keyAdjusted, setKeyAdjusted] = useState(false);
   const turn = normalize(value, min, max);
   const { root } = useCanvasPart({ kind: 'knob', turn, scale, sweep: KNOB_SWEEP_DEGREES, dots: KNOB_DOT_COUNT });
 
@@ -45,7 +56,8 @@ function Knob(props: KnobProps) {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    inputRef.current?.focus({ preventScroll: true });
+    setKeyAdjusted(false);
+    inputRef.current?.focus({ preventScroll: true, focusVisible: false });
     drag.current = { x: event.clientX, y: event.clientY, raw: value };
     setDragging(true);
   };
@@ -65,6 +77,10 @@ function Knob(props: KnobProps) {
     setDragging(false);
   };
 
+  const markKeyAdjust = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (KNOB_ADJUST_KEYS.has(event.key)) setKeyAdjusted(true);
+  };
+
   const resetToDefault = () => {
     if (disabled || defaultValue === undefined || defaultValue === value) return;
     onValueChange(defaultValue);
@@ -76,6 +92,7 @@ function Knob(props: KnobProps) {
       className={classNames('hw-Knob', props.className)}
       data-dragging={dragging ? '' : undefined}
       data-disabled={disabled ? '' : undefined}
+      data-key-adjusted={keyAdjusted ? '' : undefined}
       style={{ '--size': `${size}px` }}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
@@ -93,6 +110,7 @@ function Knob(props: KnobProps) {
         step={step}
         value={value}
         disabled={disabled}
+        onKeyDown={markKeyAdjust}
         onChange={(event) => onValueChange(event.target.valueAsNumber)}
       />
     </div>

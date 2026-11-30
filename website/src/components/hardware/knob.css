@@ -23,7 +23,8 @@
   cursor: default;
 }
 
-.hw-Knob:has(.hw-KnobInput:focus-visible) {
+.hw-Knob:has(.hw-KnobInput:focus-visible),
+.hw-Knob[data-key-adjusted]:has(.hw-KnobInput:focus) {
   outline: 1.5px solid var(--ink-color);
   outline-offset: calc(var(--size) * var(--knob-hole) + 2px);
 }
