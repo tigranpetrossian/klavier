@@ -5,19 +5,24 @@ import type { BodyLayer, GradientStop, PaintOp, Shape } from '../paint-ops';
 import {
   at,
   BLACK,
+  dropShadows,
   fill,
+  highlightOf,
   inset,
+  lightsOn,
   linear,
   opaque,
   radial,
   rgbOf,
   scale,
+  shadeOf,
   shadow,
   solid,
   stops,
   TRANSPARENT,
   WHITE,
   withAlpha,
+  type DropStack,
 } from './paint-helpers';
 
 type LiftedPart = { readonly kind: 'glass'; readonly grid: boolean } | { readonly kind: 'popup' };
@@ -50,20 +55,21 @@ const POPUP_RIM_ALPHA = 0.1;
 const POPUP_INNER_ALPHA = 0.06;
 const POPUP_EDGE = 1;
 const POPUP_EDGE_ALPHA = 0.7;
-const POPUP_DROPS: readonly (readonly [distance: number, blur: number, alpha: number])[] = [
-  [3, 4, 0.4],
-  [10, 18, 0.4],
-  [24, 44, 0.35],
+const POPUP_DROPS: DropStack = [
+  { distance: 3, blur: 4, alpha: 0.4 },
+  { distance: 10, blur: 18, alpha: 0.4 },
+  { distance: 24, blur: 44, alpha: 0.35 },
 ];
+const POPUP_LIFT = { height: 1, response: { strength: 1, penumbra: 1, reach: 1, contact: 1 }, spread: 0, color: BLACK };
 
 function paintLifted(box: Shape, part: LiftedPart, scene: LiftedScene): PaintOp[] {
   return part.kind === 'glass' ? glassOverlay(box, part.grid, scene) : popup(box, scene);
 }
 
 function glassOverlay(box: Shape, grid: boolean, { light, screen, recess }: LiftedScene): PaintOp[] {
-  const [main] = light.terms;
-  const gloss = screen.gloss * light.highlightStrength;
-  const shaded = Math.min(1, recess.shadow * screen.bezel.shadow * light.shadowStrength);
+  const [main] = lightsOn(light, box);
+  const gloss = screen.gloss * highlightOf(main, light);
+  const shaded = Math.min(1, recess.shadow * screen.bezel.shadow * shadeOf(main, light));
   const layers: BodyLayer[] = grid ? [gridLines(box, 0, screen.grid), gridLines(box, 90, screen.grid)] : [];
   layers.push(
     fill(
@@ -86,7 +92,7 @@ function glassOverlay(box: Shape, grid: boolean, { light, screen, recess }: Lift
       )
     ),
     inset(box, shadow([0, 0], 0, OUTLINE, withAlpha(BLACK, OUTLINE_ALPHA))),
-    inset(box, shadow(main.toward, RIM_LIGHT_BLUR, 0, withAlpha(WHITE, RIM_LIGHT_ALPHA * light.highlightStrength))),
+    inset(box, shadow(main.toward, RIM_LIGHT_BLUR, 0, withAlpha(WHITE, RIM_LIGHT_ALPHA * highlightOf(main, light)))),
     inset(box, shadow(main.shade, 1, 0, withAlpha(BLACK, RIM_SHADOW_ALPHA))),
     inset(
       box,
@@ -98,7 +104,7 @@ function glassOverlay(box: Shape, grid: boolean, { light, screen, recess }: Lift
       )
     )
   );
-  return [{ kind: 'body', layers, clip: null }];
+  return [{ kind: 'body', layers, clip: null, covered: null }];
 }
 
 function gridLines(box: Shape, angle: number, opacity: number): BodyLayer {
@@ -114,17 +120,19 @@ function gridLines(box: Shape, angle: number, opacity: number): BodyLayer {
 }
 
 function popup(box: Shape, { light, screen }: LiftedScene): PaintOp[] {
-  const [main] = light.terms;
-  const drops = POPUP_DROPS.map(([distance, blur, alpha]) =>
-    shadow(scale(main.shade, distance * main.elevation), blur, 0, withAlpha(BLACK, alpha * light.shadowStrength))
-  );
+  const lights = lightsOn(light, box);
+  const [main] = lights;
   return [
     {
       kind: 'shadow',
       shape: box,
-      layers: [shadow([0, 0], 0, POPUP_EDGE, withAlpha(BLACK, POPUP_EDGE_ALPHA)), ...drops],
+      layers: [
+        shadow([0, 0], 0, POPUP_EDGE, withAlpha(BLACK, POPUP_EDGE_ALPHA)),
+        ...dropShadows(POPUP_DROPS, lights, light, POPUP_LIFT),
+      ],
       clipOut: false,
       clip: null,
+      covered: box,
     },
     {
       kind: 'body',
@@ -142,6 +150,7 @@ function popup(box: Shape, { light, screen }: LiftedScene): PaintOp[] {
         inset(box, shadow(main.shade, 0, 0, withAlpha(WHITE, POPUP_RIM_ALPHA))),
       ],
       clip: null,
+      covered: null,
     },
   ];
 }

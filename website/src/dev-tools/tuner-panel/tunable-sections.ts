@@ -41,6 +41,12 @@ export type SectionSpec = { title: string; open: boolean } & (
 const FINE_STEP = 0.01;
 const DEFAULT_STRENGTH_MAX = 2;
 const RECESS_SCALE_MAX = 4;
+const SHADOW_SCALE_MAX = 4;
+const INTENSITY_MAX = 3;
+const LIGHT_SIZE_MAX = 2;
+const FALLOFF_MAX = 4;
+const DOME_MAX = 2;
+const GLOSS_MAX = 8;
 const RIG = 'light.rig';
 const BACKDROP = 'kit.backdrop';
 const SURFACE = 'kit.surface';
@@ -53,42 +59,30 @@ const SCREEN = 'kit.screen';
 const LAMP = 'kit.lamp';
 const COLOR: FieldInput = { kind: 'color' };
 const GRAIN_SIZE: FieldInput = { kind: 'number', min: 128, max: 1024, step: 8 };
+const ELEVATION: FieldInput = { kind: 'number', min: 5, max: 90, step: 1 };
+const DISTANCE: FieldInput = { kind: 'number', min: 0.2, max: 30, step: 0.1 };
 
 export const SECTIONS: readonly SectionSpec[] = [
   {
     title: 'Lighting',
     open: true,
     tabs: [
-      {
-        title: 'Main',
-        rows: [
-          field(RIG, 'main.angle', 'Angle', { kind: 'angle' }),
-          field(RIG, 'main.elevation', 'Elevation', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'main.intensity', 'Intensity', fine(1)),
-          field(RIG, 'shadow.strength', 'Shadow strength', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'highlight', 'Highlight strength', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'sheen', 'Sheen', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'shadow.color', 'Shadow', COLOR),
-          field(RIG, 'main.color', 'Highlight', COLOR),
-          color('--ink-color', 'Ink'),
-        ],
-      },
-      {
-        title: 'Key',
-        rows: [
-          field(RIG, 'key.enabled', 'On', { kind: 'switch' }),
-          field(RIG, 'key.angle', 'Angle', { kind: 'angle' }),
-          field(RIG, 'key.elevation', 'Elevation', fine(DEFAULT_STRENGTH_MAX)),
-          field(RIG, 'key.intensity', 'Intensity', fine(1)),
-          field(RIG, 'key.color', 'Color', COLOR),
-        ],
-      },
+      { title: 'Key', rows: [...lightFields('key'), color('--ink-color', 'Ink')] },
+      { title: 'Fill', rows: lightFields('fill') },
       {
         title: 'Ambient',
+        rows: [field(RIG, 'ambient.intensity', 'Intensity', fine(1)), field(RIG, 'ambient.color', 'Color', COLOR)],
+      },
+      {
+        title: 'Shadow',
         rows: [
-          field(RIG, 'ambient.intensity', 'Intensity', fine(1)),
-          field(RIG, 'ambient.color', 'Color', COLOR),
-          field(RIG, 'ambient.occlusion', 'Occlusion', fine(1)),
+          field(RIG, 'shadow.strength', 'Strength', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'shadow.penumbra', 'Penumbra', fine(SHADOW_SCALE_MAX)),
+          field(RIG, 'shadow.reach', 'Reach', fine(SHADOW_SCALE_MAX)),
+          field(RIG, 'shadow.color', 'Color', COLOR),
+          field(RIG, 'contact.strength', 'Contact strength', fine(DEFAULT_STRENGTH_MAX)),
+          field(RIG, 'contact.size', 'Contact size', fine(SHADOW_SCALE_MAX)),
+          field(RIG, 'highlight', 'Highlight', fine(DEFAULT_STRENGTH_MAX)),
         ],
       },
     ],
@@ -110,16 +104,15 @@ export const SECTIONS: readonly SectionSpec[] = [
     title: 'Surface',
     open: true,
     rows: [
-      field(SURFACE, 'lit', 'Lit', COLOR),
-      field(SURFACE, 'base', 'Base', COLOR),
-      field(SURFACE, 'shade', 'Shade', COLOR),
+      field(SURFACE, 'color', 'Color', COLOR),
+      field(SURFACE, 'gloss', 'Gloss', fine(GLOSS_MAX)),
       field(SURFACE, 'edge', 'Edge', COLOR),
       px('--surface-radius', 'Radius', 0, 64),
       px('--surface-padding', 'Padding', 12, 64),
       field(SURFACE, 'thickness', 'Thickness', { kind: 'number', min: 0, max: 12, step: 0.5 }),
       field(SURFACE, 'chamfer', 'Chamfer', fine(DEFAULT_STRENGTH_MAX)),
       field(SURFACE, 'vignette', 'Vignette', fine(DEFAULT_STRENGTH_MAX)),
-      field(SURFACE, 'drop', 'Drop shadow', fine(DEFAULT_STRENGTH_MAX)),
+      ...shadowFields(SURFACE, fine(DEFAULT_STRENGTH_MAX)),
       field(SURFACE, 'grain.amount', 'Grain', fine(1)),
       field(SURFACE, 'grain.size', 'Grain size', GRAIN_SIZE),
       field(SURFACE, 'grain.speckle.amount', 'Speckle', fine(1)),
@@ -161,15 +154,16 @@ export const SECTIONS: readonly SectionSpec[] = [
     open: false,
     rows: [
       field(KNOB, 'cap', 'Cap', COLOR),
+      ...finishFields(KNOB),
       field(KNOB, 'wall', 'Wall', COLOR),
       field(KNOB, 'pointer.color', 'Pointer', COLOR),
       field(KNOB, 'holeSize', 'Hole', { kind: 'number', min: 0, max: 0.1, step: 0.002 }),
       ...recessFields(KNOB, 'hole', 'Hole'),
       number('--knob-wall', 'Wall', 0, 0.1, 0.002),
       field(KNOB, 'wallShade', 'Wall shade', fine(1)),
-      field(KNOB, 'response.drop', 'Shadow', { kind: 'number', min: 0, max: 0.3, step: 0.005 }),
+      ...shadowFields(KNOB, { kind: 'number', min: 0, max: 0.3, step: 0.005 }),
       field(KNOB, 'bevel', 'Edge bevel', { kind: 'number', min: 0, max: 8, step: 0.25 }),
-      field(KNOB, 'response.highlight', 'Edge highlight', fine(DEFAULT_STRENGTH_MAX)),
+      ...edgeFields(KNOB),
       field(KNOB, 'brushed', 'Brushed', fine(1.5)),
       field(KNOB, 'streaks', 'Streaks', fine(DEFAULT_STRENGTH_MAX)),
       field(KNOB, 'pointer.length', 'Pointer length', { kind: 'number', min: 0.04, max: 0.45, step: 0.005 }),
@@ -190,6 +184,7 @@ export const SECTIONS: readonly SectionSpec[] = [
     open: false,
     rows: [
       field(KEY, 'cap', 'Cap', COLOR),
+      ...finishFields(KEY),
       field(KEY, 'wall', 'Wall', COLOR),
       color('--key-legend-color', 'Legend'),
       px('--key-height', 'Height', 20, 48),
@@ -198,9 +193,9 @@ export const SECTIONS: readonly SectionSpec[] = [
       px('--key-hole', 'Hole', 0, 5, 0.25),
       ...recessFields(KEY, 'hole', 'Hole'),
       px('--key-wall', 'Wall', 0, 4, 0.25),
-      field(KEY, 'response.drop', 'Shadow', { kind: 'number', min: 0, max: 10, step: 0.25 }),
+      ...shadowFields(KEY, { kind: 'number', min: 0, max: 10, step: 0.25 }),
       field(KEY, 'bevel', 'Edge bevel', { kind: 'number', min: 0, max: 8, step: 0.25 }),
-      field(KEY, 'response.highlight', 'Edge highlight', fine(DEFAULT_STRENGTH_MAX)),
+      ...edgeFields(KEY),
       field(KEY, 'press', 'Pressed depth', { kind: 'number', min: 0, max: 6, step: 0.25 }),
       field(KEY, 'pressedShade', 'Pressed shade', fine(0.4)),
       field(KEY, 'heldDepth', 'Held depth', fine(3, 1)),
@@ -213,6 +208,7 @@ export const SECTIONS: readonly SectionSpec[] = [
     open: false,
     rows: [
       field(SLIDER, 'cap', 'Cap', COLOR),
+      ...finishFields(SLIDER),
       field(SLIDER, 'wall', 'Wall', COLOR),
       field(SLIDER, 'line', 'Line', COLOR),
       px('--slider-slot-width', 'Slot width', 2, 14, 0.5),
@@ -221,9 +217,9 @@ export const SECTIONS: readonly SectionSpec[] = [
       px('--slider-cap-width', 'Cap width', 12, 44),
       px('--slider-cap-radius', 'Cap radius', 0, 12, 0.5),
       px('--slider-cap-wall', 'Wall', 0, 4, 0.25),
-      field(SLIDER, 'response.drop', 'Shadow', { kind: 'number', min: 0, max: 12, step: 0.25 }),
+      ...shadowFields(SLIDER, { kind: 'number', min: 0, max: 12, step: 0.25 }),
       field(SLIDER, 'bevel', 'Edge bevel', { kind: 'number', min: 0, max: 8, step: 0.25 }),
-      field(SLIDER, 'response.highlight', 'Edge highlight', fine(DEFAULT_STRENGTH_MAX)),
+      ...edgeFields(SLIDER),
       field(SLIDER, 'scoop', 'Scoop', fine(DEFAULT_STRENGTH_MAX)),
       field(SLIDER, 'ridges', 'Ridges', fine(DEFAULT_STRENGTH_MAX)),
       px('--slider-tick-length', 'Tick length', 2, 12, 0.5),
@@ -291,6 +287,40 @@ function number(name: string, label: string, min: number, max: number, step: num
 
 function strength(name: string, label: string, max = DEFAULT_STRENGTH_MAX): NumberSpec {
   return number(name, label, 0, max, FINE_STEP);
+}
+
+function lightFields(light: 'key' | 'fill'): FieldSpec[] {
+  return [
+    field(RIG, `${light}.enabled`, 'On', { kind: 'switch' }),
+    field(RIG, `${light}.angle`, 'Angle', { kind: 'angle' }),
+    field(RIG, `${light}.elevation`, 'Elevation', ELEVATION),
+    field(RIG, `${light}.distance`, 'Distance', DISTANCE),
+    field(RIG, `${light}.size`, 'Size', fine(LIGHT_SIZE_MAX)),
+    field(RIG, `${light}.intensity`, 'Intensity', fine(INTENSITY_MAX)),
+    field(RIG, `${light}.color`, 'Color', COLOR),
+    field(RIG, `${light}.falloff`, 'Falloff', fine(FALLOFF_MAX)),
+    field(RIG, `${light}.shadow`, 'Shadow', fine(DEFAULT_STRENGTH_MAX)),
+  ];
+}
+
+function shadowFields(id: string, reach: FieldInput): FieldSpec[] {
+  return [
+    field(id, 'shadow.reach', 'Shadow reach', reach),
+    field(id, 'shadow.strength', 'Shadow strength scale', fine(SHADOW_SCALE_MAX)),
+    field(id, 'shadow.penumbra', 'Shadow penumbra scale', fine(SHADOW_SCALE_MAX)),
+    field(id, 'shadow.contact', 'Contact shadow scale', fine(SHADOW_SCALE_MAX)),
+  ];
+}
+
+function edgeFields(id: string): FieldSpec[] {
+  return [
+    field(id, 'edge.highlight', 'Edge highlight scale', fine(DEFAULT_STRENGTH_MAX)),
+    field(id, 'edge.shadow', 'Edge shadow scale', fine(DEFAULT_STRENGTH_MAX)),
+  ];
+}
+
+function finishFields(id: string): FieldSpec[] {
+  return [field(id, 'gloss', 'Gloss', fine(GLOSS_MAX)), field(id, 'dome', 'Dome', fine(DOME_MAX))];
 }
 
 function recessFields(id: string, response: string, part: string): FieldSpec[] {

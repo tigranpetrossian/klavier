@@ -1,4 +1,4 @@
-import { changedArea, snapToDeviceGrid } from './frame-diff';
+import { changedArea, snapToDeviceGrid, type PackedFrame } from './frame-diff';
 import { bakeGrainTile, downscaleGrainTile, TEXELS_PER_CSS_PX, type GrainTexels } from './grain-tile';
 import type { CssBox } from './kit-tokens';
 import { packOp, type GrainTile, type PackedOp, type PaintOp } from './paint-ops';
@@ -20,7 +20,7 @@ type CanvasSize = {
   readonly deviceHeight: number;
 };
 
-type CanvasFrame = { readonly ops: readonly PaintOp[]; readonly moving: boolean };
+type CanvasFrame = { readonly ops: readonly PaintOp[]; readonly lights: Float32Array; readonly moving: boolean };
 
 type CanvasRendererOptions = {
   readonly paint: () => CanvasFrame;
@@ -57,7 +57,7 @@ function createCanvasRenderer(canvas: HTMLCanvasElement, options: CanvasRenderer
   const gpu: GpuState = { program: null, tiles: new Map(), linked: false };
   let size: CanvasSize | null = null;
   let requested = false;
-  let drawn: readonly PackedOp[] | null = null;
+  let drawn: PackedFrame | null = null;
   let frame = 0;
   let status: CanvasStatus = 'pending';
   let lost = false;
@@ -85,14 +85,14 @@ function createCanvasRenderer(canvas: HTMLCanvasElement, options: CanvasRenderer
     const painted = options.paint();
     if (painted.ops.length === 0) return;
     requested = false;
-    const ops = packOps(painted.ops);
-    const area = changedArea(drawn, ops);
+    const packed: PackedFrame = { ops: packOps(painted.ops), lights: painted.lights };
+    const area = changedArea(drawn, packed);
     if (area !== 'none') {
-      drawFrame(gl, program, size, area, ops, options.transparent, (tile, density) =>
+      drawFrame(gl, program, size, area, packed, options.transparent, (tile, density) =>
         tileTexture(gl, gpu, tile, density)
       );
     }
-    drawn = ops;
+    drawn = packed;
     setStatus('ready');
     if (!painted.moving) return;
     requested = true;
@@ -168,21 +168,23 @@ function drawFrame(
   program: CanvasProgram,
   size: CanvasSize,
   area: CssBox | 'all',
-  ops: readonly PackedOp[],
+  frame: PackedFrame,
   transparent: boolean,
   tiles: (tile: GrainTile, density: TileDensity) => WebGLTexture | null
 ): void {
   const scale = size.deviceWidth / Math.max(1, size.cssWidth);
   const density: TileDensity = scale < DOUBLE_DENSITY_MIN_SCALE ? 'single' : 'double';
   const region = area === 'all' ? 'all' : snapToDeviceGrid(area, scale);
-  const visible = region === 'all' ? ops : ops.filter((op) => intersects(op.bounds, region));
+  const visible = region === 'all' ? frame.ops : frame.ops.filter((op) => intersects(op.bounds, region));
   gl.viewport(0, 0, size.deviceWidth, size.deviceHeight);
   if (region === 'all') gl.disable(gl.SCISSOR_TEST);
   else scissorTo(gl, region, scale, size.deviceHeight);
   gl.clearColor(0, 0, 0, transparent ? 0 : 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
   const target = { width: size.deviceWidth, height: size.deviceHeight, scale, speckleShift: SPECKLE_SHIFT[density] };
-  drawOps(gl, program, visible, target, (tile) => grainTextures(tiles(tile, density), tiles(tile, 'double')));
+  drawOps(gl, program, visible, frame.lights, target, (tile) =>
+    grainTextures(tiles(tile, density), tiles(tile, 'double'))
+  );
   gl.disable(gl.SCISSOR_TEST);
 }
 
@@ -236,6 +238,7 @@ function releaseGpu(gl: WebGL2RenderingContext, gpu: GpuState): void {
   if (gpu.program !== null) {
     gl.deleteProgram(gpu.program.program);
     gl.deleteBuffer(gpu.program.buffer);
+    gl.deleteBuffer(gpu.program.lights);
   }
   gpu.program = null;
   gpu.linked = false;

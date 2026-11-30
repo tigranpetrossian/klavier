@@ -1,28 +1,30 @@
 import type { Rgb, Rgba } from '../kit-tokens';
-import type { LightField, LightTerm, Vector } from '../light-model';
+import type { LightField, LocalLight, Vector } from '../light-model';
 import type { KnobMaterial, RecessMaterial } from '../materials';
 import type { BodyLayer, PaintOp, ShadowLayer, Shape, StrokeGlow } from '../paint-ops';
 import type { PartBoxes } from '../canvas-registry';
 import {
-  ambientLift,
-  ambientOcclusion,
   conic,
+  dropShadows,
   fill,
-  highlightShare,
+  highlightOf,
   inset,
+  lightsOn,
   linear,
+  lit,
   mix,
   opaque,
   radial,
   rgbOf,
   scale,
+  shadeOf,
   shadow,
-  shadowShare,
   solid,
   stops,
   TRANSPARENT,
   WHITE,
   withAlpha,
+  type DropStack,
 } from './paint-helpers';
 import { recessEdges, recessLook, recessRing, type Recess } from './recess-painter';
 
@@ -37,14 +39,10 @@ type KnobScene = {
   readonly light: LightField;
   readonly material: KnobMaterial;
   readonly recess: RecessMaterial;
-  readonly surface: string;
+  readonly surface: Rgb;
   readonly ink: Rgb;
 };
 
-type Drop = { readonly distance: number; readonly blur: number; readonly alpha: number };
-
-const SHEEN_HIGHLIGHT = 0.22;
-const SHEEN_SHADOW = 0.18;
 const WALL_TOWARD_LIGHT = 0.4;
 const WALL_AWAY_FROM_LIGHT = 0.6;
 const WALL_STOPS: readonly [lit: number, dark: number] = [0.15, 0.85];
@@ -72,7 +70,7 @@ const STREAKS: readonly (readonly [degrees: number, tone: 'hi' | 'lo' | 'none'])
   [3.1, 'hi'],
 ];
 const STREAK_ALPHA = 0.09;
-const DROPS: readonly Drop[] = [
+const DROPS: DropStack = [
   { distance: 0.3, blur: 0.5, alpha: 0.6 },
   { distance: 1, blur: 1.4, alpha: 0.42 },
   { distance: 2.2, blur: 3, alpha: 0.26 },
@@ -91,23 +89,27 @@ const LIT_GLOWS: readonly (readonly [blur: number, bloom: number])[] = [
   [12, 0.45],
 ];
 const FULL_TURN = 360;
-const OCCLUSION_REACH = 0.1;
 const DOT_EPSILON = 1e-6;
+const FAR_EDGE_ALPHA_GAIN = 5;
 
 function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[] {
   const { border, padding } = boxes;
   const { light, material } = scene;
-  const [main] = light.terms;
+  const lights = lightsOn(light, border);
+  const [main] = lights;
   const size = border.width;
   const hole = size * material.holeSize;
   const center: Vector = [border.x + size / 2, border.y + border.height / 2];
   const socket: Recess = { material: scene.recess, response: material.hole, surface: scene.surface };
-  const drop = size * material.response.drop;
   const outer: ShadowLayer[] = [
     recessRing(recessLook(main, light, socket), hole),
-    ...light.terms.flatMap((term) => recessEdges(term, light, socket, hole)),
-    ...light.terms.flatMap((term) => dropShadows(term, light, drop, hole)),
-    ...ambientOcclusion(light, size * OCCLUSION_REACH, hole),
+    ...lights.flatMap((term) => recessEdges(term, light, socket, hole)),
+    ...dropShadows(DROPS, lights, light, {
+      height: size * material.shadow.reach,
+      response: material.shadow,
+      spread: hole,
+      color: light.shadow.color,
+    }),
   ];
   const wall = padding.x - border.x;
   const layers: BodyLayer[] = [
@@ -118,7 +120,7 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
         border,
         stops(
           [WALL_STOPS[0], opaque(mix(rgbOf(material.wall), main.color, WALL_TOWARD_LIGHT))],
-          [WALL_STOPS[1], opaque(mix(rgbOf(material.wall), light.shadowColor, WALL_AWAY_FROM_LIGHT))]
+          [WALL_STOPS[1], opaque(mix(rgbOf(material.wall), light.shadow.color, WALL_AWAY_FROM_LIGHT))]
         )
       )
     ),
@@ -129,50 +131,35 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
         [size / 2, border.height / 2],
         stops(
           [1 - wall / (size / 2), TRANSPARENT],
-          [1, withAlpha(light.shadowColor, material.wallShade * light.shadowStrength)]
+          [1, withAlpha(light.shadow.color, material.wallShade * light.shadow.strength)]
         )
       )
     ),
-    fill(padding, solid(opaque(rgbOf(material.cap)))),
+    fill(padding, lit(rgbOf(material.cap), material, padding)),
     ...streaks(padding, center, main, light, material),
-    fill(padding, conic(center, main.angle, brushStops(light, material))),
-    ...light.terms.map((term) => sheen(padding, term, light)),
-    ...light.terms.flatMap((term) => bevels(padding, term, light, material)).toReversed(),
-    ...ambientLift(border, light),
+    fill(padding, conic(center, main.angle, brushStops(main, light, material))),
+    ...lights.flatMap((term) => bevels(padding, term, light, material)).toReversed(),
   ];
   return [
-    { kind: 'shadow', shape: border, layers: outer, clipOut: false, clip: null },
-    { kind: 'body', layers, clip: null },
-    ...scaleStrokes(center, size / 2 + hole + material.scale.gap, dial, scene),
+    { kind: 'shadow', shape: border, layers: outer, clipOut: false, clip: null, covered: border },
+    { kind: 'body', layers, clip: null, covered: null },
+    ...scaleStrokes(center, size / 2 + hole + material.scale.gap, dial, main, scene),
     ...pointer(boxes, size, dial, scene),
   ];
 }
 
-function dropShadows(term: LightTerm, light: LightField, drop: number, hole: number): ShadowLayer[] {
-  const reach = drop * term.elevation;
-  return DROPS.map((layer) =>
-    shadow(
-      scale(term.shade, reach * layer.distance),
-      reach * layer.blur,
-      hole,
-      withAlpha(light.shadowColor, layer.alpha * shadowShare(term, light))
-    )
-  );
-}
-
-function brushStops(light: LightField, material: KnobMaterial) {
-  const hi = Math.min(1, material.brushed * light.highlightStrength);
-  const lo = Math.min(1, material.brushed * light.shadowStrength);
-  const [main] = light.terms;
+function brushStops(main: LocalLight, light: LightField, material: KnobMaterial) {
+  const hi = Math.min(1, material.brushed * light.highlight);
+  const lo = Math.min(1, material.brushed * light.shadow.strength);
   return stops(
     ...BRUSH.map(([degrees, tone, alpha]): [number, Rgba] => [
       degrees / FULL_TURN,
-      tone === 'hi' ? withAlpha(main.color, hi * alpha) : withAlpha(light.shadowColor, lo * alpha),
+      tone === 'hi' ? withAlpha(main.color, hi * alpha) : withAlpha(light.shadow.color, lo * alpha),
     ])
   );
 }
 
-function streaks(padding: Shape, center: Vector, main: LightTerm, light: LightField, material: KnobMaterial) {
+function streaks(padding: Shape, center: Vector, main: LocalLight, light: LightField, material: KnobMaterial) {
   if (material.streaks <= 0) return [];
   const alpha = STREAK_ALPHA * material.streaks;
   return [
@@ -184,7 +171,7 @@ function streaks(padding: Shape, center: Vector, main: LightTerm, light: LightFi
         stops(
           ...STREAKS.map(([degrees, tone]): [number, Rgba] => [
             degrees / FULL_TURN,
-            tone === 'none' ? TRANSPARENT : withAlpha(tone === 'hi' ? main.color : light.shadowColor, alpha),
+            tone === 'none' ? TRANSPARENT : withAlpha(tone === 'hi' ? main.color : light.shadow.color, alpha),
           ])
         ),
         true
@@ -193,23 +180,8 @@ function streaks(padding: Shape, center: Vector, main: LightTerm, light: LightFi
   ];
 }
 
-function sheen(padding: Shape, term: LightTerm, light: LightField): BodyLayer {
-  return fill(
-    padding,
-    linear(
-      term.shadeAngle,
-      padding,
-      stops(
-        [0, withAlpha(term.color, SHEEN_HIGHLIGHT * light.sheen * highlightShare(term, light))],
-        [0.5, TRANSPARENT],
-        [1, withAlpha(light.shadowColor, SHEEN_SHADOW * light.sheen * shadowShare(term, light))]
-      )
-    )
-  );
-}
-
-function bevels(padding: Shape, term: LightTerm, light: LightField, material: KnobMaterial): BodyLayer[] {
-  const gloss = material.response.highlight * light.highlightStrength * term.intensity;
+function bevels(padding: Shape, term: LocalLight, light: LightField, material: KnobMaterial): BodyLayer[] {
+  const gloss = material.edge.highlight * highlightOf(term, light);
   const bevel = material.bevel;
   return [
     shadow(term.shade, RIM_BLUR, 0, withAlpha(term.color, RIM_ALPHA * gloss)),
@@ -218,15 +190,15 @@ function bevels(padding: Shape, term: LightTerm, light: LightField, material: Kn
       scale(term.toward, bevel),
       bevel * BEVEL_BLUR,
       0,
-      withAlpha(light.shadowColor, BEVEL_SHADOW * material.response.shadow * shadowShare(term, light))
+      withAlpha(light.shadow.color, BEVEL_SHADOW * material.edge.shadow * shadeOf(term, light))
     ),
   ].map((layer) => inset(padding, layer));
 }
 
-function scaleStrokes(center: Vector, radius: number, dial: KnobDial, scene: KnobScene): PaintOp[] {
+function scaleStrokes(center: Vector, radius: number, dial: KnobDial, main: LocalLight, scene: KnobScene): PaintOp[] {
   const { light, material } = scene;
   const start = FULL_TURN - dial.sweep / 2;
-  const lit = mix(light.lamp.color, WHITE, LIT_WHITE);
+  const glowing = mix(light.lamp.color, WHITE, LIT_WHITE);
   const glows: StrokeGlow[] = LIT_GLOWS.map(([blur, bloom]) => ({
     blur,
     color: withAlpha(light.lamp.color, bloom * light.lamp.glow),
@@ -245,22 +217,21 @@ function scaleStrokes(center: Vector, radius: number, dial: KnobDial, scene: Kno
     clip: null,
   });
   if (dial.scale === 'arc') {
-    const [main] = light.terms;
     const recess: Recess = { material: scene.recess, response: material.arc, surface: scene.surface };
     const look = recessLook(main, light, recess);
     const edge = scene.recess.edge;
-    const farEdge = withAlpha(mix(rgbOf(scene.surface), main.color, look.lit), look.lit * 5);
+    const farEdge = withAlpha(mix(scene.surface, main.color, look.lit), look.lit * FAR_EDGE_ALPHA_GAIN);
     return [
       arc(
         offset(center, scale(main.toward, edge)),
         dial.sweep,
-        withAlpha(light.shadowColor, look.shaded),
+        withAlpha(light.shadow.color, look.shaded),
         look.blur / 2,
         []
       ),
       arc(offset(center, scale(main.shade, edge)), dial.sweep, farEdge, look.blur / 2, []),
       arc(center, dial.sweep, look.nearFloor, 0, []),
-      arc(center, dial.turn * dial.sweep, opaque(lit), 0, glows),
+      arc(center, dial.turn * dial.sweep, opaque(glowing), 0, glows),
     ];
   }
   if (dial.scale === 'none') return [];
@@ -280,7 +251,7 @@ function scaleStrokes(center: Vector, radius: number, dial: KnobDial, scene: Kno
   if (dial.scale === 'dots') return [dots(dial.dots, withAlpha(scene.ink, material.scale.printed), [])];
   const idle = opaque(mix(rgbOf(scene.recess.floor), light.lamp.color, light.lamp.idleTint));
   const litCount = Math.floor(dial.turn * (dial.dots - 1) + DOT_EPSILON) + 1;
-  return [dots(dial.dots, idle, []), dots(litCount, opaque(lit), glows)];
+  return [dots(dial.dots, idle, []), dots(litCount, opaque(glowing), glows)];
 }
 
 function pointer(boxes: PartBoxes, size: number, dial: KnobDial, scene: KnobScene): PaintOp[] {
@@ -306,13 +277,19 @@ function pointer(boxes: PartBoxes, size: number, dial: KnobDial, scene: KnobScen
       kind: 'shadow',
       shape,
       layers: [
-        shadow([0, 0], 0, POINTER_RING, withAlpha(light.shadowColor, POINTER_RING_ALPHA * light.shadowStrength)),
-        shadow([0, 0], POINTER_BLUR, 0, withAlpha(light.shadowColor, POINTER_BLUR_ALPHA * light.shadowStrength)),
+        shadow([0, 0], 0, POINTER_RING, withAlpha(light.shadow.color, POINTER_RING_ALPHA * light.shadow.strength)),
+        shadow([0, 0], POINTER_BLUR, 0, withAlpha(light.shadow.color, POINTER_BLUR_ALPHA * light.shadow.strength)),
       ],
       clipOut: false,
       clip: null,
+      covered: shape,
     },
-    { kind: 'body', layers: [fill(shape, solid(opaque(rgbOf(material.pointer.color))))], clip: null },
+    {
+      kind: 'body',
+      layers: [fill(shape, solid(opaque(rgbOf(material.pointer.color))))],
+      clip: null,
+      covered: null,
+    },
   ];
 }
 

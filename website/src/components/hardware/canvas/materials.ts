@@ -1,7 +1,9 @@
 import type { Tween } from './part-motion';
 import { tunable, type Color } from '@/lib/tuner/tunable';
 
-type Response = { drop: number; shadow: number; highlight: number };
+type ShadowResponse = { strength: number; penumbra: number; reach: number; contact: number };
+
+type EdgeResponse = { highlight: number; shadow: number };
 
 type RecessResponse = { depth: number; highlight: number; shadow: number; softness: number };
 
@@ -21,14 +23,13 @@ type Grain = {
 type BackdropMaterial = { glow: number; grain: Grain };
 
 type SurfaceMaterial = {
-  lit: Color;
-  base: Color;
-  shade: Color;
+  color: Color;
+  gloss: number;
   edge: Color;
   thickness: number;
   chamfer: number;
   vignette: number;
-  drop: number;
+  shadow: ShadowResponse;
   grain: Grain;
 };
 
@@ -49,7 +50,10 @@ type KeyBayMaterial = { recess: RecessResponse; reach: number; grain: Grain };
 type KeyMaterial = {
   cap: Color;
   wall: Color;
-  response: Response;
+  gloss: number;
+  dome: number;
+  shadow: ShadowResponse;
+  edge: EdgeResponse;
   bevel: number;
   press: number;
   pressedShade: number;
@@ -66,8 +70,11 @@ type KnobScale = { gap: number; arcWidth: number; dotSize: number; printed: numb
 type KnobMaterial = {
   cap: Color;
   wall: Color;
+  gloss: number;
+  dome: number;
   holeSize: number;
-  response: Response;
+  shadow: ShadowResponse;
+  edge: EdgeResponse;
   wallShade: number;
   bevel: number;
   brushed: number;
@@ -83,7 +90,10 @@ type SliderMaterial = {
   cap: Color;
   wall: Color;
   line: Color;
-  response: Response;
+  gloss: number;
+  dome: number;
+  shadow: ShadowResponse;
+  edge: EdgeResponse;
   bevel: number;
   scoop: number;
   ridges: number;
@@ -137,14 +147,13 @@ const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', {
 });
 
 const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
-  lit: '#a5a9a3',
-  base: '#818578',
-  shade: '#81857f',
+  color: '#83877d',
+  gloss: 1,
   edge: '#50534c',
   thickness: 3,
   chamfer: 1,
   vignette: 1,
-  drop: 1,
+  shadow: { strength: 1, penumbra: 1, reach: 1, contact: 1 },
   grain: {
     amount: 0.5,
     size: 512,
@@ -197,9 +206,12 @@ const KEY_BAY_MATERIAL = tunable<KeyBayMaterial>('kit.keyBay', {
 });
 
 const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
-  cap: '#cbc4c0',
+  cap: '#dfd6d5',
   wall: '#6f6b65',
-  response: { drop: 1.5, shadow: 1, highlight: 1 },
+  gloss: 0,
+  dome: 0.13,
+  shadow: { strength: 1, penumbra: 1, reach: 1.5, contact: 1 },
+  edge: { highlight: 1, shadow: 1 },
   bevel: 0.5,
   press: 2,
   pressedShade: 0.1,
@@ -219,10 +231,13 @@ const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
 });
 
 const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
-  cap: '#bab4af',
+  cap: '#cdc5c3',
   wall: '#625e58',
+  gloss: 0,
+  dome: 0.12,
   holeSize: 0.02,
-  response: { drop: 0.215, shadow: 1, highlight: 1 },
+  shadow: { strength: 1, penumbra: 1, reach: 0.215, contact: 1 },
+  edge: { highlight: 1, shadow: 1 },
   wallShade: 0.6,
   bevel: 0.5,
   brushed: 1.2,
@@ -244,10 +259,13 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
 });
 
 const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
-  cap: '#c1bcb6',
+  cap: '#d7d0cd',
   wall: '#6f6b65',
   line: '#b8b8b8',
-  response: { drop: 5, shadow: 1, highlight: 1 },
+  gloss: 0,
+  dome: 0,
+  shadow: { strength: 1, penumbra: 1, reach: 5, contact: 1 },
+  edge: { highlight: 1, shadow: 1 },
   bevel: 2,
   scoop: 1,
   ridges: 0.7,
@@ -350,6 +368,7 @@ export {
 };
 export type {
   BackdropMaterial,
+  EdgeResponse,
   Grain,
   KeyBayMaterial,
   KeyMaterial,
@@ -361,9 +380,9 @@ export type {
   MeterMaterial,
   RecessMaterial,
   RecessResponse,
-  Response,
   RuleMaterial,
   ScreenMaterial,
+  ShadowResponse,
   SliderMaterial,
   Speckle,
   SurfaceMaterial,

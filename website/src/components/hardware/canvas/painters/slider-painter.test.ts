@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { lightField, type LightField } from '../light-model';
-import { LIGHT_RIG, resolveRig } from '../light-rig';
+import { lightField, stageOf, type LightField } from '../light-model';
+import { LIGHT_RIG } from '../light-rig';
 import { SLIDER_MATERIAL } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintStrips } from './slider-painter';
 
 const CONTAINER: Shape = { x: 10, y: 10, width: 2, height: 172, radii: [0, 0, 0, 0], rotation: 0 };
+
+const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
 
 describe('paintStrips', () => {
   it('fills up to the cap centre and meters from the bottom, clipped to the slot', () => {
@@ -35,7 +37,7 @@ describe('paintStrips', () => {
 });
 
 function field(): LightField {
-  const resolved = lightField(resolveRig(LIGHT_RIG));
+  const resolved = lightField(LIGHT_RIG, stageOf(PANEL));
   if (resolved === null) throw new Error('unreadable rig');
   return resolved;
 }

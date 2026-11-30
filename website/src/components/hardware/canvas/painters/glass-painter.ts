@@ -1,14 +1,14 @@
 import type { LightField } from '../light-model';
 import type { ScreenMaterial } from '../materials';
 import type { PaintOp, Shape } from '../paint-ops';
-import { at, fill, opaque, radial, rgbOf, solid, stops, TRANSPARENT } from './paint-helpers';
+import { at, fill, lightsOn, opaque, radial, rgbOf, solid, stops, TRANSPARENT } from './paint-helpers';
 
 const LIT_SIZE: readonly [x: number, y: number] = [1.1, 1];
 const LIT_REACH: readonly [x: number, y: number] = [0.55, 0.75];
 const LIT_FADE = 0.7;
 
 function paintGlass(box: Shape, light: LightField, material: ScreenMaterial): PaintOp[] {
-  const [main] = light.terms;
+  const [main] = lightsOn(light, box);
   return [
     {
       kind: 'body',
@@ -24,6 +24,7 @@ function paintGlass(box: Shape, light: LightField, material: ScreenMaterial): Pa
         ),
       ],
       clip: null,
+      covered: null,
     },
   ];
 }

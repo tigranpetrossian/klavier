@@ -1,7 +1,7 @@
-import type { CssBox, KitTokens } from '../kit-tokens';
-import type { LightField } from '../light-model';
+import type { CssBox, KitTokens, Rgb } from '../kit-tokens';
+import { stageOf, surfaceColor, type LightField, type Point, type Stage } from '../light-model';
 import type { KitMaterials, RecessResponse } from '../materials';
-import type { PaintOp } from '../paint-ops';
+import type { PaintOp, Shape } from '../paint-ops';
 import type { MeasuredPart } from '../canvas-registry';
 import type { Tween } from '../part-motion';
 import { paintBackdrop } from './backdrop-painter';
@@ -10,6 +10,7 @@ import { paintKey } from './key-painter';
 import { paintKnob } from './knob-painter';
 import { paintLamp } from './lamp-painter';
 import { paintSegment } from './meter-painter';
+import { lightsOn, rgbOf } from './paint-helpers';
 import { paintRecess, type Recess, type RecessBody } from './recess-painter';
 import { paintSegmented } from './segmented-painter';
 import { paintStrips, paintThumb, paintTick } from './slider-painter';
@@ -31,9 +32,11 @@ type MotionGoal = { readonly target: number; readonly tween: Tween };
 
 type PartTree = ReadonlyMap<number | null, readonly MeasuredPart[]>;
 
+type Painting = { readonly scene: CanvasScene; readonly tree: PartTree; readonly panel: Shape | null };
+
 function paintParts(parts: readonly MeasuredPart[], scene: CanvasScene): PaintOp[] {
-  const tree = partTree(parts);
-  return (tree.get(null) ?? []).flatMap((measured) => paintTree(measured, tree, scene));
+  const painting: Painting = { scene, tree: partTree(parts), panel: panelOf(parts) };
+  return (painting.tree.get(null) ?? []).flatMap((measured) => paintTree(measured, painting));
 }
 
 function motionGoal(measured: MeasuredPart, materials: KitMaterials): MotionGoal | null {
@@ -49,40 +52,43 @@ function motionGoal(measured: MeasuredPart, materials: KitMaterials): MotionGoal
   return null;
 }
 
-function paintTree(measured: MeasuredPart, tree: PartTree, scene: CanvasScene): PaintOp[] {
+function paintTree(measured: MeasuredPart, painting: Painting): PaintOp[] {
+  const { scene, tree } = painting;
   const children = tree.get(measured.id) ?? [];
+  const { border } = measured.boxes;
   if (measured.part.kind === 'segmented') {
-    const segmented = paintSegmented(measured.boxes.border, scene.light, recessOf(scene, scene.materials.key.hole));
-    const stacked = stackSegments(children, scene.light.terms[0].shade[0]);
-    return [...segmented.under, ...stacked.flatMap((child) => paintTree(child, tree, scene)), ...segmented.over];
+    const segmented = paintSegmented(border, scene.light, recessOf(scene, scene.materials.key.hole, border));
+    const stacked = stackSegments(children, lightsOn(scene.light, border)[0].shade[0]);
+    return [...segmented.under, ...stacked.flatMap((child) => paintTree(child, painting)), ...segmented.over];
   }
-  return [...paintPart(measured, scene), ...children.flatMap((child) => paintTree(child, tree, scene))];
+  return [...paintPart(measured, painting), ...children.flatMap((child) => paintTree(child, painting))];
 }
 
-function paintPart(measured: MeasuredPart, scene: CanvasScene): readonly PaintOp[] {
+function paintPart(measured: MeasuredPart, { scene, panel }: Painting): readonly PaintOp[] {
   const { part, boxes } = measured;
+  const { border } = boxes;
   switch (part.kind) {
     case 'backdrop':
-      return paintBackdrop(boxes.border, scene.light, scene.materials.backdrop, scene.tokens);
+      return paintBackdrop(border, scene.light, scene.materials.backdrop, scene.tokens, panel);
     case 'surface':
-      return paintSurface(boxes.border, scene.light, scene.materials.surface);
+      return paintSurface(border, scene.light, scene.materials.surface);
     case 'rule':
-      return paintRecess(boxes.border, scene.light, recessOf(scene, scene.materials.rule.recess), FLAT_FLOOR);
+      return paintRecess(border, scene.light, recessOf(scene, scene.materials.rule.recess, border), FLAT_FLOOR);
     case 'key-bay':
-      return paintRecess(boxes.border, scene.light, recessOf(scene, scene.materials.keyBay.recess), {
+      return paintRecess(border, scene.light, recessOf(scene, scene.materials.keyBay.recess, border), {
         floor: 'gradient',
         reach: scene.materials.keyBay.reach,
       });
     case 'slider-slot':
-      return paintRecess(boxes.border, scene.light, recessOf(scene, scene.materials.slider.slot), SLOT_FLOOR);
+      return paintRecess(border, scene.light, recessOf(scene, scene.materials.slider.slot, border), SLOT_FLOOR);
     case 'screen':
-      return paintRecess(boxes.border, scene.light, recessOf(scene, scene.materials.screen.bezel), BEZEL_FLOOR);
+      return paintRecess(border, scene.light, recessOf(scene, scene.materials.screen.bezel, border), BEZEL_FLOOR);
     case 'key':
       return paintKey(
-        { boxes, sheen: sheenFrame(measured) },
+        { boxes, face: faceFrame(measured) },
         scene.light,
         scene.materials.key,
-        { material: scene.materials.recess, surface: scene.materials.surface.base },
+        { material: scene.materials.recess, surface: panelColorAt(scene, border) },
         {
           depth: scene.motion.get(measured.id) ?? keyDepth(measured, scene.materials),
           sunk: part.latched || measured.held,
@@ -93,7 +99,7 @@ function paintPart(measured: MeasuredPart, scene: CanvasScene): readonly PaintOp
         light: scene.light,
         material: scene.materials.knob,
         recess: scene.materials.recess,
-        surface: scene.materials.surface.base,
+        surface: panelColorAt(scene, border),
         ink: scene.tokens.inkColor,
       });
     case 'glass':
@@ -145,7 +151,7 @@ function stackOf({ part, held }: MeasuredPart, shadeX: number): number {
   return part.segment.count + part.segment.index * Math.sign(shadeX);
 }
 
-function sheenFrame({ part, boxes }: MeasuredPart): CssBox {
+function faceFrame({ part, boxes }: MeasuredPart): CssBox {
   const { padding } = boxes;
   if (part.kind !== 'key' || part.segment === null) return padding;
   const { index, count } = part.segment;
@@ -162,9 +168,24 @@ function partTree(parts: readonly MeasuredPart[]): PartTree {
   return tree;
 }
 
-function recessOf(scene: CanvasScene, response: RecessResponse): Recess {
-  return { material: scene.materials.recess, response, surface: scene.materials.surface.base };
+function stageOfParts(parts: readonly MeasuredPart[]): Stage | null {
+  const panel = panelOf(parts) ?? parts.find((measured) => measured.part.kind === 'backdrop')?.boxes.border;
+  return panel === undefined ? null : stageOf(panel);
 }
 
-export { motionGoal, paintParts };
+function panelOf(parts: readonly MeasuredPart[]): Shape | null {
+  return parts.find((measured) => measured.part.kind === 'surface')?.boxes.border ?? null;
+}
+
+function recessOf(scene: CanvasScene, response: RecessResponse, box: CssBox): Recess {
+  return { material: scene.materials.recess, response, surface: panelColorAt(scene, box) };
+}
+
+function panelColorAt(scene: CanvasScene, box: CssBox): Rgb {
+  const { color, gloss } = scene.materials.surface;
+  const anchor: Point = [box.x + box.width / 2, box.y + box.height / 2, 0];
+  return surfaceColor(scene.light, rgbOf(color), gloss, anchor);
+}
+
+export { motionGoal, paintParts, panelOf, stageOfParts };
 export type { CanvasScene, MotionGoal };

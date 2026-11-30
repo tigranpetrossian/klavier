@@ -1,8 +1,10 @@
-import { MAX_OP_VECTORS, type GrainTile, type PackedOp } from './paint-ops';
+import { ROUGHNESS, ROUGHNESS_FLOOR, SHOULDER_KNEE, SIZE_ROUGHNESS } from './light-model';
+import { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, type GrainTile, type PackedOp } from './paint-ops';
 
 type CanvasProgram = {
   readonly program: WebGLProgram;
   readonly buffer: WebGLBuffer;
+  readonly lights: WebGLBuffer;
   readonly uniforms: {
     readonly canvasSize: WebGLUniformLocation | null;
     readonly scale: WebGLUniformLocation | null;
@@ -30,6 +32,9 @@ type TileLookup = (tile: GrainTile) => GrainTextures | null;
 
 const OP_BLOCK = 'OpData';
 const OP_BLOCK_BINDING = 0;
+const LIGHT_BLOCK = 'Lights';
+const LIGHT_BLOCK_BINDING = 1;
+const OP_HEADER_VECTORS = 9;
 const VECTOR_BYTES = 16;
 const OP_BLOCK_BYTES = MAX_OP_VECTORS * VECTOR_BYTES;
 const QUAD_VERTICES = 4;
@@ -55,6 +60,7 @@ precision highp float;
 precision highp int;
 
 layout(std140) uniform ${OP_BLOCK} { vec4 data[${MAX_OP_VECTORS}]; };
+layout(std140) uniform ${LIGHT_BLOCK} { vec4 lights[${LIGHT_VECTORS}]; };
 uniform vec2 uCanvasSize;
 uniform float uScale;
 uniform sampler2D uGrain;
@@ -63,6 +69,12 @@ uniform float uSpeckleShift;
 out vec4 outColor;
 
 const float SQRT1_2 = 0.7071067811865476;
+const float PI = 3.141592653589793;
+const float ROUGHNESS = ${ROUGHNESS.toFixed(4)};
+const float ROUGHNESS_FLOOR = ${ROUGHNESS_FLOOR.toFixed(4)};
+const float SIZE_ROUGHNESS = ${SIZE_ROUGHNESS.toFixed(4)};
+const float SHOULDER_KNEE = ${SHOULDER_KNEE.toFixed(4)};
+const int MAX_LIGHTS = ${MAX_LIGHTS};
 const float INV_SQRT_2PI = 0.3989422804014327;
 const float SIGMA_PER_BLUR = ${SIGMA_PER_BLUR.toFixed(4)};
 const float SPECKLE_SLOPE = 51.0;
@@ -171,6 +183,7 @@ float blurredBox(vec2 q, vec2 h, float r, float s) {
   float v = abs(q.y);
   if (u > h.x + 4.0 * s || v > h.y + 4.0 * s) return 0.0;
   r = min(r, min(h.x, h.y));
+  if (roundedBoxDistance(q, h, r) < -4.0 * s) return 1.0;
   float cy = h.y - r;
   float middle = spanX(u, h.x, s) * (phi((cy - v) / s) - phi((-cy - v) / s));
   return clamp(middle + bandIntegral(u, v, h, r, s) + bandIntegral(u, -v, h, r, s), 0.0, 1.0);
@@ -235,10 +248,57 @@ float paintParameter(vec2 p, int at, int kind) {
 vec4 stopColor(int at, int index) { return data[at + 3 + index * 2 + 1]; }
 float stopPosition(int at, int index) { return data[at + 3 + index * 2].x; }
 
+vec3 encodeSrgb(vec3 linear) {
+  vec3 c = clamp(linear, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+vec3 shoulder(vec3 linear) {
+  float room = 1.0 - SHOULDER_KNEE;
+  return min(linear, SHOULDER_KNEE) + room * (1.0 - exp(min(SHOULDER_KNEE - linear, 0.0) / room));
+}
+
+float ggx(float facing, float roughness) {
+  float a2 = roughness * roughness;
+  float d = facing * facing * (a2 - 1.0) + 1.0;
+  return a2 / (PI * d * d);
+}
+
+vec4 litColor(vec2 p, int at) {
+  vec4 albedo = data[at + 1];
+  vec4 surface = data[at + 2];
+  vec4 frame = data[at + 3];
+  vec3 normal = surface.y == 0.0 ? vec3(0.0, 0.0, 1.0)
+    : normalize(vec3(surface.y * (p - frame.xy) / max(frame.zw, vec2(1e-6)), 1.0));
+  vec3 point = vec3(p, surface.z);
+  vec3 view = normalize(lights[0].xyz - point);
+  float radius = lights[1].w;
+  int count = int(lights[0].w);
+  vec3 irradiance = lights[1].rgb;
+  vec3 specular = vec3(0.0);
+  for (int i = 0; i < MAX_LIGHTS; i++) {
+    if (i >= count) break;
+    vec4 place = lights[2 + i * 3];
+    vec4 tone = lights[3 + i * 3];
+    float nearest = lights[4 + i * 3].x;
+    vec3 toLight = place.xyz - point;
+    float distance = max(length(toLight), 1e-6);
+    vec3 direction = toLight / distance;
+    float attenuation = exp(-tone.w * max(distance - nearest, 0.0) / radius);
+    vec3 incoming = tone.rgb * attenuation * max(dot(normal, direction), 0.0);
+    float roughness = clamp(ROUGHNESS + SIZE_ROUGHNESS * place.w / distance, ROUGHNESS_FLOOR, 1.0);
+    irradiance += incoming;
+    specular += incoming * ggx(max(dot(normal, normalize(direction + view)), 0.0), roughness);
+  }
+  vec3 color = albedo.rgb * irradiance + specular * surface.x;
+  return vec4(encodeSrgb(shoulder(color)) * albedo.a, albedo.a);
+}
+
 vec4 paintColor(vec2 p, int at) {
   vec4 head = data[at];
   int kind = int(head.x);
   if (kind == 0) return data[at + 1];
+  if (kind == 4) return litColor(p, at);
   int count = int(head.y);
   float t = paintParameter(p, at, kind);
   float first = stopPosition(at, 0);
@@ -257,8 +317,10 @@ vec4 paintColor(vec2 p, int at) {
 }
 
 int paintLength(int at) {
-  vec4 head = data[at];
-  return int(head.x) == 0 ? 2 : 3 + int(head.y) * 2;
+  int kind = int(data[at].x);
+  if (kind == 0) return 2;
+  if (kind == 4) return 4;
+  return 3 + int(data[at].y) * 2;
 }
 
 float shadowAlpha(vec2 p, Shape shape, vec4 layer, bool inset) {
@@ -277,6 +339,7 @@ vec4 shadowOp(vec2 p, int at) {
   bool clipOut = data[at].y > 0.5;
   Shape shape = readShape(at + 1);
   float outside = clipOut ? 1.0 - shapeCoverage(p, shape) : 1.0;
+  if (outside <= 0.0) return vec4(0.0);
   vec4 color = vec4(0.0);
   for (int i = count - 1; i >= 0; i--) {
     int layer = at + 4 + i * 2;
@@ -379,8 +442,10 @@ vec4 strokeOp(vec2 p, int at) {
 
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uCanvasSize.y - gl_FragCoord.y) / uScale;
+  if (data[5].x > 0.5 && shapeCoverage(p, readShape(6)) >= 1.0) discard;
   int kind = int(data[0].x);
-  vec4 color = kind == 1 ? shadowOp(p, 5) : kind == 2 ? bodyOp(p, 5) : strokeOp(p, 5);
+  int at = ${OP_HEADER_VECTORS};
+  vec4 color = kind == 1 ? shadowOp(p, at) : kind == 2 ? bodyOp(p, at) : strokeOp(p, at);
   if (data[1].x > 0.5) color *= shapeCoverage(p, readShape(2));
   outColor = color;
 }`;
@@ -395,6 +460,7 @@ function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
   }
   const program = gl.createProgram();
   const buffer = gl.createBuffer();
+  const lights = gl.createBuffer();
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
@@ -403,6 +469,7 @@ function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
     program: {
       program,
       buffer,
+      lights,
       uniforms: {
         canvasSize: gl.getUniformLocation(program, 'uCanvasSize'),
         scale: gl.getUniformLocation(program, 'uScale'),
@@ -421,7 +488,7 @@ function linkStatus(gl: WebGL2RenderingContext, program: CanvasProgram): LinkSta
     return 'pending';
   }
   if (gl.getProgramParameter(program.program, gl.LINK_STATUS) !== true) return 'failed';
-  bindOpBlock(gl, program);
+  bindBlocks(gl, program);
   return 'linked';
 }
 
@@ -429,6 +496,7 @@ function drawOps(
   gl: WebGL2RenderingContext,
   program: CanvasProgram,
   ops: readonly PackedOp[],
+  lights: Float32Array,
   target: CanvasTarget,
   tiles: TileLookup
 ): void {
@@ -437,6 +505,9 @@ function drawOps(
   const upload = new Float32Array((offsets.total + OP_BLOCK_BYTES) / Float32Array.BYTES_PER_ELEMENT);
   ops.forEach((op, index) => upload.set(op.data, offsets.starts[index] / Float32Array.BYTES_PER_ELEMENT));
   gl.useProgram(program.program);
+  gl.bindBuffer(gl.UNIFORM_BUFFER, program.lights);
+  gl.bufferData(gl.UNIFORM_BUFFER, lights, gl.STREAM_DRAW);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, LIGHT_BLOCK_BINDING, program.lights);
   gl.bindBuffer(gl.UNIFORM_BUFFER, program.buffer);
   gl.bufferData(gl.UNIFORM_BUFFER, upload, gl.STREAM_DRAW);
   gl.uniform2f(program.uniforms.canvasSize, target.width, target.height);
@@ -470,9 +541,10 @@ function compileShader(gl: WebGL2RenderingContext, type: number, source: string)
   return shader;
 }
 
-function bindOpBlock(gl: WebGL2RenderingContext, program: CanvasProgram): void {
-  const index = gl.getUniformBlockIndex(program.program, OP_BLOCK);
-  gl.uniformBlockBinding(program.program, index, OP_BLOCK_BINDING);
+function bindBlocks(gl: WebGL2RenderingContext, program: CanvasProgram): void {
+  gl.uniformBlockBinding(program.program, gl.getUniformBlockIndex(program.program, OP_BLOCK), OP_BLOCK_BINDING);
+  const lights = gl.getUniformBlockIndex(program.program, LIGHT_BLOCK);
+  if (lights !== gl.INVALID_INDEX) gl.uniformBlockBinding(program.program, lights, LIGHT_BLOCK_BINDING);
 }
 
 function blockOffsets(ops: readonly PackedOp[], alignment: number): { starts: number[]; total: number } {

@@ -1,5 +1,5 @@
 import type { CornerRadii, CssBox, Rgba } from './kit-tokens';
-import type { Vector } from './light-model';
+import { linearRgb, type LightField, type Vector } from './light-model';
 
 type Shape = CssBox & { readonly radii: CornerRadii; readonly rotation: number };
 
@@ -34,6 +34,14 @@ type Paint =
       readonly from: number;
       readonly stops: readonly GradientStop[];
       readonly repeating: boolean;
+    }
+  | {
+      readonly kind: 'lit';
+      readonly albedo: Rgba;
+      readonly gloss: number;
+      readonly dome: number;
+      readonly height: number;
+      readonly frame: CssBox;
     };
 
 type Blend = 'normal' | 'overlay' | 'screen';
@@ -78,9 +86,15 @@ type ShadowOp = {
   readonly layers: readonly ShadowLayer[];
   readonly clipOut: boolean;
   readonly clip: Shape | null;
+  readonly covered: Shape | null;
 };
 
-type BodyOp = { readonly kind: 'body'; readonly layers: readonly BodyLayer[]; readonly clip: Shape | null };
+type BodyOp = {
+  readonly kind: 'body';
+  readonly layers: readonly BodyLayer[];
+  readonly clip: Shape | null;
+  readonly covered: Shape | null;
+};
 
 type StrokeOp = {
   readonly kind: 'stroke';
@@ -102,21 +116,40 @@ type PackedOp = { readonly data: Float32Array; readonly bounds: CssBox; readonly
 
 const OP_KINDS: Record<PaintOp['kind'], number> = { shadow: 1, body: 2, stroke: 3 };
 const LAYER_KINDS: Record<BodyLayer['kind'], number> = { fill: 1, inset: 2, grain: 3 };
-const PAINT_KINDS: Record<Paint['kind'], number> = { solid: 0, linear: 1, radial: 2, conic: 3 };
+const PAINT_KINDS: Record<Paint['kind'], number> = { solid: 0, linear: 1, radial: 2, conic: 3, lit: 4 };
 const BLEND_MODES: Record<Blend, number> = { normal: 0, overlay: 1, screen: 2 };
 const MAX_OP_VECTORS = 512;
+const MAX_LIGHTS = 2;
+const LIGHT_HEADER_VECTORS = 2;
+const VECTORS_PER_LIGHT = 3;
+const LIGHT_VECTORS = LIGHT_HEADER_VECTORS + MAX_LIGHTS * VECTORS_PER_LIGHT;
 const MAX_STOPS = 12;
 const SHADOW_REACH_SIGMAS = 3;
-const NO_CLIP = 0;
-const WITH_CLIP = 1;
+const NO_SHAPE = 0;
+const WITH_SHAPE = 1;
 
 function packOp(op: PaintOp): PackedOp | null {
   const writer = vectorWriter();
   writer.push(OP_KINDS[op.kind], 0, 0, 0);
-  writeClip(writer, op.clip);
+  writeOptionalShape(writer, op.clip);
+  writeOptionalShape(writer, op.kind === 'stroke' ? null : op.covered);
   const tile = writeOp(writer, op);
   if (writer.length > MAX_OP_VECTORS) return null;
   return { data: writer.finish(), bounds: clipBounds(opBounds(op), op.clip), tile };
+}
+
+function packLights(field: LightField): Float32Array {
+  const writer = vectorWriter();
+  const lights = field.lights.slice(0, MAX_LIGHTS);
+  writer.push(...field.eye, lights.length);
+  writer.push(...field.ambient.radiance, field.stage.radius);
+  for (const light of lights) {
+    writer.push(...light.position, light.size);
+    writer.push(...light.radiance, light.falloff);
+    writer.push(light.nearest, 0, 0, 0);
+  }
+  while (writer.length < LIGHT_VECTORS) writer.push(0, 0, 0, 0);
+  return writer.finish();
 }
 
 function opBounds(op: PaintOp): CssBox {
@@ -176,6 +209,14 @@ function writePaint(writer: VectorWriter, paint: Paint): void {
     writer.push(...premultiplied(paint.color));
     return;
   }
+  if (paint.kind === 'lit') {
+    const { albedo, frame } = paint;
+    writer.push(PAINT_KINDS.lit, 0, 0, 0);
+    writer.push(...linearRgb([albedo[0], albedo[1], albedo[2]]), Math.min(1, Math.max(0, albedo[3])));
+    writer.push(paint.gloss, paint.dome, paint.height, 0);
+    writer.push(frame.x + frame.width / 2, frame.y + frame.height / 2, frame.width / 2, frame.height / 2);
+    return;
+  }
   const stops = paint.stops.slice(0, MAX_STOPS);
   writer.push(PAINT_KINDS[paint.kind], stops.length, paint.repeating ? 1 : 0, 0);
   if (paint.kind === 'linear') {
@@ -206,9 +247,9 @@ function writeShadow(writer: VectorWriter, shadow: ShadowLayer): void {
   writer.push(...premultiplied(shadow.color));
 }
 
-function writeClip(writer: VectorWriter, clip: Shape | null): void {
-  writer.push(clip === null ? NO_CLIP : WITH_CLIP, 0, 0, 0);
-  writeShape(writer, clip ?? { x: 0, y: 0, width: 0, height: 0, radii: [0, 0, 0, 0], rotation: 0 });
+function writeOptionalShape(writer: VectorWriter, shape: Shape | null): void {
+  writer.push(shape === null ? NO_SHAPE : WITH_SHAPE, 0, 0, 0);
+  writeShape(writer, shape ?? { x: 0, y: 0, width: 0, height: 0, radii: [0, 0, 0, 0], rotation: 0 });
 }
 
 function premultiplied(color: Rgba): [number, number, number, number] {
@@ -285,7 +326,7 @@ function vectorWriter(): VectorWriter {
   };
 }
 
-export { MAX_OP_VECTORS, packOp };
+export { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, packLights, packOp };
 export type {
   Blend,
   BodyLayer,

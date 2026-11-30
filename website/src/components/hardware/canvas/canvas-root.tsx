@@ -3,13 +3,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
 import { classNames } from '../class-names';
 import { projectKit, readKitSettings, type KitProjection, type KitSettings } from './kit-projection';
-import { readKitTokens, type KitTokens } from './kit-tokens';
+import { readKitTokens, type CssBox, type KitTokens } from './kit-tokens';
 import { lightField, type LightField } from './light-model';
-import { resolveRig } from './light-rig';
-import { motionGoal, paintParts } from './painters/paint-parts';
+import { packLights } from './paint-ops';
+import { motionGoal, paintParts, panelOf, stageOfParts } from './painters/paint-parts';
+import { PanelContext, type PanelSource } from './panel-context';
 import { isMoving, motionValue, retarget, type Motion } from './part-motion';
 import { observeBacking } from './canvas-backing';
-import { createCanvasRegistry, type CanvasRegistry } from './canvas-registry';
+import { createCanvasRegistry, elementScale, type CanvasRegistry } from './canvas-registry';
 import { createCanvasRenderer, type CanvasFrame, type CanvasStatus } from './canvas-renderer';
 import { CanvasContext } from './use-canvas-part';
 import './canvas-fallback.css';
@@ -34,7 +35,7 @@ type KitCanvasParts = {
 
 const BACKDROP_PART = { kind: 'backdrop' } as const;
 const HOLD_EVENTS = ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup'] as const;
-const EMPTY_FRAME: CanvasFrame = { ops: [], moving: false };
+const EMPTY_FRAME: CanvasFrame = { ops: [], lights: new Float32Array(), moving: false };
 const FIRST_PAINT_READINESS: CanvasReadiness = 'pending';
 const NO_SCRIPT_STYLE = '.hw-CanvasRoot { opacity: 1; }';
 
@@ -44,6 +45,10 @@ function CanvasRoot({ children, className, style, ...props }: ComponentProps<'ma
   const kitCanvasRef = useRef<KitCanvas | null>(null);
   const settingsRef = useRef<KitSettings | null>(null);
   const [registry] = useState(createCanvasRegistry);
+  const [panel] = useState<PanelSource>(() => ({
+    locate: () => locatePanel(hostRef.current, registry),
+    subscribe: registry.subscribe,
+  }));
 
   useLayoutEffect(() => {
     const host = hostRef.current;
@@ -68,21 +73,23 @@ function CanvasRoot({ children, className, style, ...props }: ComponentProps<'ma
   useLayoutEffect(() => projectOnto(document.documentElement, projection), [projection]);
 
   return (
-    <CanvasContext value={registry}>
-      <main
-        {...props}
-        ref={hostRef}
-        className={classNames('hw-CanvasRoot', className)}
-        style={{ ...style, ...projection }}
-        data-canvas={FIRST_PAINT_READINESS}
-      >
-        <noscript>
-          <style>{NO_SCRIPT_STYLE}</style>
-        </noscript>
-        <canvas ref={canvasRef} className="hw-Canvas" aria-hidden role="presentation" />
-        {children}
-      </main>
-    </CanvasContext>
+    <PanelContext value={panel}>
+      <CanvasContext value={registry}>
+        <main
+          {...props}
+          ref={hostRef}
+          className={classNames('hw-CanvasRoot', className)}
+          style={{ ...style, ...projection }}
+          data-canvas={FIRST_PAINT_READINESS}
+        >
+          <noscript>
+            <style>{NO_SCRIPT_STYLE}</style>
+          </noscript>
+          <canvas ref={canvasRef} className="hw-Canvas" aria-hidden role="presentation" />
+          {children}
+        </main>
+      </CanvasContext>
+    </PanelContext>
   );
 }
 
@@ -149,7 +156,6 @@ function createKitCanvas(parts: KitCanvasParts): KitCanvas {
   return {
     configure: (settings) => {
       state.settings = settings;
-      state.light = lightField(resolveRig(settings.rig)) ?? state.light;
       readTokens();
       renderer.invalidate();
     },
@@ -166,10 +172,15 @@ function createKitCanvas(parts: KitCanvasParts): KitCanvas {
 }
 
 function paintScene({ host, registry }: KitCanvasParts, state: KitCanvasState): CanvasFrame {
-  const { settings, light, tokens } = state;
-  if (settings === null || light === null || tokens === null) return EMPTY_FRAME;
-  const now = performance.now();
+  const { settings, tokens } = state;
+  if (settings === null || tokens === null) return EMPTY_FRAME;
   const measured = registry.parts({ host, dpr: window.devicePixelRatio });
+  const stage = stageOfParts(measured);
+  if (stage === null) return EMPTY_FRAME;
+  const light = lightField(settings.rig, stage) ?? state.light;
+  if (light === null) return EMPTY_FRAME;
+  state.light = light;
+  const now = performance.now();
   const motion = new Map<number, number>();
   let moving = false;
   for (const part of measured) {
@@ -182,7 +193,21 @@ function paintScene({ host, registry }: KitCanvasParts, state: KitCanvasState): 
   }
   for (const id of state.motions.keys()) if (!motion.has(id)) state.motions.delete(id);
   const scene = { light, materials: settings.materials, tokens, motion };
-  return { ops: paintParts(measured, scene), moving };
+  return { ops: paintParts(measured, scene), lights: packLights(light), moving };
+}
+
+function locatePanel(host: HTMLElement | null, registry: CanvasRegistry): CssBox | null {
+  if (host === null) return null;
+  const panel = panelOf(registry.parts({ host, dpr: window.devicePixelRatio }));
+  if (panel === null) return null;
+  const origin = host.getBoundingClientRect();
+  const scale = elementScale(host);
+  return {
+    x: origin.left + panel.x * scale,
+    y: origin.top + panel.y * scale,
+    width: panel.width * scale,
+    height: panel.height * scale,
+  };
 }
 
 function readinessOf(status: CanvasStatus): CanvasReadiness {

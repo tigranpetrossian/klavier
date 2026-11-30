@@ -1,52 +1,64 @@
 import { tunable, type Color } from '@/lib/tuner/tunable';
 
-type DirectionalLight = { angle: number; elevation: number; intensity: number; color: Color };
+type Light = {
+  enabled: boolean;
+  angle: number;
+  elevation: number;
+  distance: number;
+  size: number;
+  intensity: number;
+  color: Color;
+  falloff: number;
+  shadow: number;
+};
 
-type KeyLight = { enabled: boolean; angle: number; elevation: number; intensity: number; color: Color };
+type AmbientLight = { intensity: number; color: Color };
 
-type AmbientLight = { intensity: number; color: Color; occlusion: number };
+type ShadowSettings = { color: Color; strength: number; penumbra: number; reach: number };
 
-type ShadowTint = { color: Color; strength: number };
+type ContactShadow = { strength: number; size: number };
 
 type LampLight = { color: Color; glow: number; idleTint: number };
 
 type LightRigSettings = {
-  main: DirectionalLight;
-  key: KeyLight;
+  key: Light;
+  fill: Light;
   ambient: AmbientLight;
-  shadow: ShadowTint;
+  shadow: ShadowSettings;
+  contact: ContactShadow;
   highlight: number;
-  sheen: number;
   lamp: LampLight;
 };
 
-type LightRig = {
-  readonly lights: readonly [main: DirectionalLight, ...extra: DirectionalLight[]];
-  readonly ambient: AmbientLight;
-  readonly shadow: ShadowTint;
-  readonly highlight: number;
-  readonly sheen: number;
-  readonly lamp: LampLight;
-};
-
 const LIGHT_RIG = tunable<LightRigSettings>('light.rig', {
-  main: { angle: -55, elevation: 1, intensity: 1, color: '#f0f2ee' },
-  key: { enabled: false, angle: 64, elevation: 0.6, intensity: 0.4, color: '#f0f2ee' },
-  ambient: { intensity: 0, color: '#f0f2ee', occlusion: 0.3 },
-  shadow: { color: '#343632', strength: 1 },
+  key: {
+    enabled: true,
+    angle: -55,
+    elevation: 45,
+    distance: 30,
+    size: 1,
+    intensity: 1.25,
+    color: '#f0f2ee',
+    falloff: 0,
+    shadow: 1.2828,
+  },
+  fill: {
+    enabled: false,
+    angle: 64,
+    elevation: 59,
+    distance: 30,
+    size: 1,
+    intensity: 0.5,
+    color: '#f0f2ee',
+    falloff: 0,
+    shadow: 1,
+  },
+  ambient: { intensity: 0.2, color: '#f0f2ee' },
+  shadow: { color: '#343632', strength: 1, penumbra: 1, reach: 1 },
+  contact: { strength: 1, size: 1 },
   highlight: 0.96,
-  sheen: 0.6,
   lamp: { color: '#e76026', glow: 0.1, idleTint: 0.14 },
 });
 
-function resolveRig(settings: LightRigSettings): LightRig {
-  const { main, key, ambient, shadow, highlight, sheen, lamp } = settings;
-  return { lights: key.enabled ? [main, directional(key)] : [main], ambient, shadow, highlight, sheen, lamp };
-}
-
-function directional({ angle, elevation, intensity, color }: KeyLight): DirectionalLight {
-  return { angle, elevation, intensity, color };
-}
-
-export { LIGHT_RIG, resolveRig };
-export type { AmbientLight, DirectionalLight, KeyLight, LampLight, LightRig, LightRigSettings, ShadowTint };
+export { LIGHT_RIG };
+export type { AmbientLight, ContactShadow, LampLight, Light, LightRigSettings, ShadowSettings };

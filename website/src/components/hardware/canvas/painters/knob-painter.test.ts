@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { lightField, type LightField } from '../light-model';
-import { LIGHT_RIG, resolveRig, type LightRigSettings } from '../light-rig';
+import { lightField, stageOf, type LightField } from '../light-model';
+import { LIGHT_RIG, type LightRigSettings } from '../light-rig';
 import { KNOB_MATERIAL, RECESS_MATERIAL } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintKnob, type KnobDial } from './knob-painter';
@@ -8,6 +8,8 @@ import { paintKnob, type KnobDial } from './knob-painter';
 const BORDER: Shape = { x: 100, y: 100, width: 88, height: 88, radii: [44, 44, 44, 44], rotation: 0 };
 const PADDING: Shape = { x: 103, y: 103, width: 82, height: 82, radii: [41, 41, 41, 41], rotation: 0 };
 const BOXES = { border: BORDER, padding: PADDING, margin: 0, marks: [] };
+
+const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
 
 describe('paintKnob', () => {
   it('lights the arc up to the turn and the dots it has passed', () => {
@@ -30,13 +32,13 @@ function paint(settings: LightRigSettings, dial: KnobDial) {
     light: field(settings),
     material: KNOB_MATERIAL,
     recess: RECESS_MATERIAL,
-    surface: '#818578',
+    surface: [0.5, 0.52, 0.47],
     ink: [0.93, 0.95, 0.91],
   });
 }
 
 function field(settings: LightRigSettings): LightField {
-  const resolved = lightField(resolveRig(settings));
+  const resolved = lightField(settings, stageOf(PANEL));
   if (resolved === null) throw new Error('unreadable rig');
   return resolved;
 }

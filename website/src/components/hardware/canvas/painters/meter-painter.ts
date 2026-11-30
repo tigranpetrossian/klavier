@@ -27,9 +27,10 @@ function paintSegment(box: Shape, zone: 'signal' | 'peak', glow: number, light: 
       layers: GLOWS.map(([blur, alpha]) => shadow([0, 0], blur, 0, withAlpha(color, alpha * light.lamp.glow * glow))),
       clipOut: body[3] < 1,
       clip: null,
+      covered: body[3] < 1 ? null : box,
     });
   }
-  ops.push({ kind: 'body', layers: [fill(box, solid(body))], clip: null });
+  ops.push({ kind: 'body', layers: [fill(box, solid(body))], clip: null, covered: null });
   return ops;
 }
 

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { KitTokens } from '../kit-tokens';
-import { lightField, type LightField } from '../light-model';
-import { LIGHT_RIG, resolveRig, type LightRigSettings } from '../light-rig';
+import { lightField, stageOf, type LightField } from '../light-model';
+import { LIGHT_RIG, type LightRigSettings } from '../light-rig';
 import { BACKDROP_MATERIAL } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintBackdrop } from './backdrop-painter';
 
 const BOX: Shape = { x: 0, y: 0, width: 1440, height: 900, radii: [0, 0, 0, 0], rotation: 0 };
+const PANEL: Shape = { x: 36, y: 36, width: 1368, height: 828, radii: [28, 28, 28, 28], rotation: 0 };
 const TOKENS: KitTokens = {
   pageColor: [0x17 / 255, 0x19 / 255, 0x16 / 255],
   inkColor: [0xee / 255, 0xf2 / 255, 0xe9 / 255],
@@ -28,24 +29,30 @@ describe('paintBackdrop', () => {
   });
 
   it('adds a glow per light and leaves grain out when its amount is zero', () => {
-    const keyed = paint({ ...LIGHT_RIG, key: { ...LIGHT_RIG.key, enabled: true } });
+    const lit = paint({ ...LIGHT_RIG, fill: { ...LIGHT_RIG.fill, enabled: true } });
     const [body] = paintBackdrop(
       BOX,
       field(LIGHT_RIG),
       { ...BACKDROP_MATERIAL, grain: { ...BACKDROP_MATERIAL.grain, amount: 0 } },
-      TOKENS
+      TOKENS,
+      PANEL
     );
-    expect(keyed[0]?.kind === 'body' && keyed[0].layers.filter((layer) => layer.kind === 'fill')).toHaveLength(3);
+    expect(lit[0]?.kind === 'body' && lit[0].layers.filter((layer) => layer.kind === 'fill')).toHaveLength(3);
     expect(body?.kind === 'body' && body.layers.some((layer) => layer.kind === 'grain')).toBe(false);
+  });
+
+  it('leaves the page under the panel to the panel', () => {
+    const [body] = paint(LIGHT_RIG);
+    expect(body?.kind === 'body' && body.covered).toEqual(PANEL);
   });
 });
 
 function paint(settings: LightRigSettings) {
-  return paintBackdrop(BOX, field(settings), BACKDROP_MATERIAL, TOKENS);
+  return paintBackdrop(BOX, field(settings), BACKDROP_MATERIAL, TOKENS, PANEL);
 }
 
 function field(settings: LightRigSettings): LightField {
-  const resolved = lightField(resolveRig(settings));
+  const resolved = lightField(settings, stageOf(BOX));
   if (resolved === null) throw new Error('unreadable rig');
   return resolved;
 }

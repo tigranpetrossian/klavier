@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { lightField, type LightField } from '../light-model';
-import { LIGHT_RIG, resolveRig, type LightRigSettings } from '../light-rig';
+import type { Rgb } from '../kit-tokens';
+import { lightField, stageOf, type LightField } from '../light-model';
+import { LIGHT_RIG, type LightRigSettings } from '../light-rig';
 import { KEY_MATERIAL, LAMP_MATERIAL, RECESS_MATERIAL } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintKey } from './key-painter';
@@ -9,7 +10,10 @@ import { paintLamp } from './lamp-painter';
 const BORDER: Shape = { x: 100, y: 50, width: 90, height: 30, radii: [7, 7, 7, 7], rotation: 0 };
 const PADDING: Shape = { x: 101, y: 51, width: 88, height: 28, radii: [6, 6, 6, 6], rotation: 0 };
 const LAMP: Shape = { x: 120, y: 62, width: 8, height: 6, radii: [2, 2, 2, 2], rotation: 0 };
-const RECESS = { material: RECESS_MATERIAL, surface: '#818578' };
+const SURFACE: Rgb = [0.5, 0.52, 0.47];
+const RECESS = { material: RECESS_MATERIAL, surface: SURFACE };
+
+const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
 
 describe('paintKey', () => {
   it('drops its shadow and gloss once pressed', () => {
@@ -29,11 +33,11 @@ describe('paintLamp', () => {
 });
 
 function key() {
-  return { boxes: { border: BORDER, padding: PADDING, margin: 0.5, marks: [] }, sheen: PADDING };
+  return { boxes: { border: BORDER, padding: PADDING, margin: 0.5, marks: [] }, face: PADDING };
 }
 
 function field(settings: LightRigSettings): LightField {
-  const resolved = lightField(resolveRig(settings));
+  const resolved = lightField(settings, stageOf(PANEL));
   if (resolved === null) throw new Error('unreadable rig');
   return resolved;
 }

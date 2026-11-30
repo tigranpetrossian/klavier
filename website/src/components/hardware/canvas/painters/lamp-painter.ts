@@ -1,7 +1,23 @@
 import type { Vector, LightField } from '../light-model';
 import type { LampMaterial } from '../materials';
 import type { PaintOp, Shape } from '../paint-ops';
-import { at, fill, inflate, inset, mix, opaque, radial, rgbOf, scale, shadow, stops, withAlpha } from './paint-helpers';
+import {
+  at,
+  fill,
+  highlightOf,
+  inflate,
+  inset,
+  lightsOn,
+  mix,
+  opaque,
+  radial,
+  rgbOf,
+  scale,
+  shadeOf,
+  shadow,
+  stops,
+  withAlpha,
+} from './paint-helpers';
 
 const BEZEL_HIGHLIGHT = 0.2;
 const BEZEL_SHADOW = 0.26;
@@ -19,29 +35,31 @@ const BLOOM: readonly Bloom[] = [
 type Bloom = { readonly blur: number; readonly spread: number; readonly alpha: number };
 
 function paintLamp(box: Shape, light: LightField, material: LampMaterial, glow: number): PaintOp[] {
-  const [main] = light.terms;
+  const [main] = lightsOn(light, box);
   const { lamp } = light;
   const housing = mix(rgbOf(material.housing), lamp.color, lamp.idleTint);
-  const shade = light.shadowColor;
+  const shade = light.shadow.color;
   const ops: PaintOp[] = [
     {
       kind: 'shadow',
       shape: box,
       layers: [
-        shadow(main.shade, 1, 0, withAlpha(main.color, BEZEL_HIGHLIGHT * light.highlightStrength)),
-        shadow(main.toward, 1, 0, withAlpha(shade, BEZEL_SHADOW * light.shadowStrength)),
+        shadow(main.shade, 1, 0, withAlpha(main.color, BEZEL_HIGHLIGHT * highlightOf(main, light))),
+        shadow(main.toward, 1, 0, withAlpha(shade, BEZEL_SHADOW * shadeOf(main, light))),
       ],
       clipOut: false,
       clip: null,
+      covered: box,
     },
     {
       kind: 'body',
       layers: [
         fill(box, { kind: 'solid', color: opaque(housing) }),
-        inset(box, shadow(main.shade, 1, 0, withAlpha(shade, BEZEL_SHADOW * light.shadowStrength))),
-        inset(box, shadow([0, 0], 1, 1, withAlpha(shade, BEZEL_SHADOW * light.shadowStrength))),
+        inset(box, shadow(main.shade, 1, 0, withAlpha(shade, BEZEL_SHADOW * shadeOf(main, light)))),
+        inset(box, shadow([0, 0], 1, 1, withAlpha(shade, BEZEL_SHADOW * light.shadow.strength))),
       ],
       clip: null,
+      covered: null,
     },
   ];
   if (glow <= 0) return ops;
@@ -62,6 +80,7 @@ function paintLamp(box: Shape, light: LightField, material: LampMaterial, glow: 
         ),
       ],
       clip: null,
+      covered: null,
     },
     {
       kind: 'shadow',
@@ -71,6 +90,7 @@ function paintLamp(box: Shape, light: LightField, material: LampMaterial, glow: 
       ),
       clipOut: true,
       clip: null,
+      covered: null,
     }
   );
   return ops;

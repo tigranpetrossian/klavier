@@ -1,16 +1,22 @@
 import type { KitTokens, Rgb, Rgba } from '../kit-tokens';
-import { mixOklab, type LightField, type LightTerm } from '../light-model';
+import { mixOklab, type LightField, type LocalLight } from '../light-model';
 import type { BackdropMaterial } from '../materials';
 import type { BodyLayer, PaintOp, Shape } from '../paint-ops';
 import { grainLayer } from './grain-layer';
-import { ambientLift } from './paint-helpers';
+import { lightsOn } from './paint-helpers';
 
 const GLOW_SIZE = 0.85;
 const GLOW_REACH: readonly [x: number, y: number] = [0.45, 0.55];
 const GLOW_FADE = 0.75;
 const WHITE: Rgb = [1, 1, 1];
 
-function paintBackdrop(box: Shape, light: LightField, material: BackdropMaterial, tokens: KitTokens): PaintOp[] {
+function paintBackdrop(
+  box: Shape,
+  light: LightField,
+  material: BackdropMaterial,
+  tokens: KitTokens,
+  panel: Shape | null
+): PaintOp[] {
   const page: Rgba = [...tokens.pageColor, 1];
   const layers: BodyLayer[] = [
     {
@@ -22,16 +28,15 @@ function paintBackdrop(box: Shape, light: LightField, material: BackdropMaterial
       opacity: 1,
       blur: 0,
     },
-    ...light.terms.map((term) => glow(box, term, material.glow, page)),
-    ...ambientLift(box, light),
+    ...lightsOn(light, box).map((term) => glow(box, term, material.glow, page)),
   ];
   const grain = grainLayer(box, material.grain);
   if (grain !== null) layers.push(grain);
-  return [{ kind: 'body', layers, clip: null }];
+  return [{ kind: 'body', layers, clip: null, covered: panel }];
 }
 
-function glow(box: Shape, term: LightTerm, amount: number, page: Rgba): BodyLayer {
-  const lit = mixOklab([page[0], page[1], page[2]], WHITE, amount * term.intensity);
+function glow(box: Shape, term: LocalLight, amount: number, page: Rgba): BodyLayer {
+  const lit = mixOklab([page[0], page[1], page[2]], WHITE, amount * term.gloss);
   return {
     kind: 'fill',
     area: box,

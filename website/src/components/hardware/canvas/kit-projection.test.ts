@@ -4,14 +4,21 @@ import { LIGHT_RIG } from './light-rig';
 import { readKitMaterials } from './materials';
 
 describe('projectKit', () => {
-  it('projects the rest shade and one flat color per material for the lights-off look', () => {
+  it('projects the key light shade and one flat color per material for the lights-off look', () => {
     const materials = readKitMaterials();
     const projection = projectKit({
-      rig: { ...LIGHT_RIG, main: { ...LIGHT_RIG.main, angle: 90 }, shadow: { color: '#010203', strength: 1 } },
-      materials: { ...materials, surface: { ...materials.surface, base: '#123456' } },
+      rig: { ...LIGHT_RIG, key: { ...LIGHT_RIG.key, angle: 90 }, shadow: { ...LIGHT_RIG.shadow, color: '#010203' } },
+      materials,
     });
     expect(Number(projection['--shade-x'])).toBeCloseTo(-1, 12);
-    expect(projection).toMatchObject({ '--flat-surface': '#123456', '--flat-edge': '#010203' });
+    expect(projection).toMatchObject({ '--flat-edge': '#010203', '--flat-recess': materials.recess.floor });
+  });
+
+  it('brightens the flat colors as the key light grows stronger', () => {
+    const materials = readKitMaterials();
+    const flat = (intensity: number) =>
+      projectKit({ rig: { ...LIGHT_RIG, key: { ...LIGHT_RIG.key, intensity } }, materials })['--flat-surface'];
+    expect(level(flat(1.5))).toBeGreaterThan(level(flat(0.5)));
   });
 });
 
@@ -29,3 +36,7 @@ describe('projectShade', () => {
     expect(nudged).toEqual(exact);
   });
 });
+
+function level(color: string | undefined): number {
+  return Number.parseInt(color?.slice(1, 3) ?? '0', 16);
+}

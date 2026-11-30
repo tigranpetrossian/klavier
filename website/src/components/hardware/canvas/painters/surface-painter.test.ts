@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { lightField, type LightField } from '../light-model';
-import { LIGHT_RIG, resolveRig, type LightRigSettings } from '../light-rig';
+import { lightField, stageOf, type LightField } from '../light-model';
+import { LIGHT_RIG, type LightRigSettings } from '../light-rig';
 import { SURFACE_MATERIAL } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintSurface } from './surface-painter';
 
 const BOX: Shape = { x: 36, y: 36, width: 1368, height: 600, radii: [28, 28, 28, 28], rotation: 0 };
+
+const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
 
 describe('paintSurface', () => {
   it('casts the slab edge and drops away from the light', () => {
@@ -18,10 +20,16 @@ describe('paintSurface', () => {
     }
   });
 
-  it('adds directional terms for an enabled key light', () => {
-    const [shadow, body] = paint({ ...LIGHT_RIG, key: { ...LIGHT_RIG.key, enabled: true } });
-    expect(shadow?.kind === 'shadow' && shadow.layers).toHaveLength(8);
-    expect(body?.kind === 'body' && body.layers.length).toBe(1 + 4 + 1 + 8 + 1);
+  it('casts one contact shadow and a cast shadow per light', () => {
+    const [shadow, body] = paint({ ...LIGHT_RIG, fill: { ...LIGHT_RIG.fill, enabled: true } });
+    expect(shadow?.kind === 'shadow' && shadow.layers).toHaveLength(2 + 1 + 2 * 2);
+    expect(body?.kind === 'body' && body.layers.length).toBe(1 + 1 + 4 * 2 + 1);
+  });
+
+  it('lights the panel top as one lit surface', () => {
+    const [, body] = paint(LIGHT_RIG);
+    const [top] = body?.kind === 'body' ? body.layers : [];
+    expect(top?.kind === 'fill' && top.paint.kind).toBe('lit');
   });
 });
 
@@ -30,7 +38,7 @@ function paint(settings: LightRigSettings) {
 }
 
 function field(settings: LightRigSettings): LightField {
-  const resolved = lightField(resolveRig(settings));
+  const resolved = lightField(settings, stageOf(PANEL));
   if (resolved === null) throw new Error('unreadable rig');
   return resolved;
 }

@@ -3,9 +3,13 @@ import type { GrainTile, PackedOp } from './paint-ops';
 
 type FrameArea = CssBox | 'all' | 'none';
 
-function changedArea(previous: readonly PackedOp[] | null, next: readonly PackedOp[]): FrameArea {
-  if (previous === null) return 'all';
-  const touched = previous.length === next.length ? changedInPlace(previous, next) : changedBetween(previous, next);
+type PackedFrame = { readonly ops: readonly PackedOp[]; readonly lights: Float32Array };
+
+function changedArea(previous: PackedFrame | null, next: PackedFrame): FrameArea {
+  if (previous === null || !sameData(previous.lights, next.lights)) return 'all';
+  const before = previous.ops;
+  const after = next.ops;
+  const touched = before.length === after.length ? changedInPlace(before, after) : changedBetween(before, after);
   return touched.length === 0 ? 'none' : touched.reduce(unionBox);
 }
 
@@ -73,3 +77,4 @@ function unionBox(first: CssBox, second: CssBox): CssBox {
 }
 
 export { changedArea, snapToDeviceGrid };
+export type { FrameArea, PackedFrame };

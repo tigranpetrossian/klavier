@@ -1,8 +1,22 @@
 import { parseColor, type CssBox, type Rgb, type Rgba } from '../kit-tokens';
-import { mixOklab, type LightField, type LightTerm, type Vector } from '../light-model';
+import { lightsAt, mixOklab, type LightField, type LocalLight, type LocalLights, type Vector } from '../light-model';
+import type { ShadowResponse } from '../materials';
 import type { BodyLayer, GradientStop, Paint, ShadowLayer, Shape } from '../paint-ops';
 
 type Stop = readonly [at: number, color: Rgba];
+
+type Drop = { readonly distance: number; readonly blur: number; readonly alpha: number };
+
+type DropStack = readonly [contact: Drop, ...cast: Drop[]];
+
+type Lift = {
+  readonly height: number;
+  readonly response: ShadowResponse;
+  readonly spread: number;
+  readonly color: Rgb;
+};
+
+type Finish = { readonly gloss: number; readonly dome: number };
 
 const TRANSPARENT: Rgba = [0, 0, 0, 0];
 const BLACK: Rgb = [0, 0, 0];
@@ -64,6 +78,10 @@ function conic(center: Vector, from: number, list: readonly GradientStop[], repe
   return { kind: 'conic', center, from, stops: list, repeating };
 }
 
+function lit(albedo: Rgb, finish: Finish, frame: CssBox): Paint {
+  return { kind: 'lit', albedo: opaque(albedo), gloss: finish.gloss, dome: finish.dome, height: 0, frame };
+}
+
 function inset(area: Shape, layer: ShadowLayer): BodyLayer {
   return { kind: 'inset', area, shadow: layer };
 }
@@ -88,47 +106,65 @@ function inflate(shape: Shape, by: number): Shape {
   };
 }
 
-function ambientLift(area: Shape, light: LightField): BodyLayer[] {
-  if (light.ambient === null) return [];
-  const [red, green, blue] = light.ambient.lift;
-  return [fill(area, solid([Math.min(1, red), Math.min(1, green), Math.min(1, blue), 1]), { blend: 'screen' })];
+function lightsOn(field: LightField, box: CssBox): LocalLights {
+  return lightsAt(field, [box.x + box.width / 2, box.y + box.height / 2, 0]);
 }
 
-function ambientOcclusion(light: LightField, blur: number, spread: number): ShadowLayer[] {
-  if (light.ambient === null) return [];
-  return [shadow([0, 0], blur, spread, withAlpha(light.shadowColor, light.ambient.occlusion))];
+function highlightOf(light: LocalLight, field: LightField): number {
+  return light.gloss * field.highlight;
 }
 
-function shadowShare(term: LightTerm, light: LightField): number {
-  return term.share * light.shadowStrength;
+function shadeOf(light: LocalLight, field: LightField): number {
+  return light.darkness * field.shadow.strength;
 }
 
-function highlightShare(term: LightTerm, light: LightField): number {
-  return term.intensity * light.highlightStrength;
+function dropShadows(stack: DropStack, lights: LocalLights, field: LightField, lift: Lift): ShadowLayer[] {
+  const [contact, ...cast] = stack;
+  const [key] = lights;
+  const { height, response, spread, color } = lift;
+  return [
+    shadow(
+      scale(key.shade, contact.distance * height * key.slope),
+      contact.blur * height * field.contact.size,
+      spread,
+      withAlpha(color, contact.alpha * field.contact.strength * response.contact)
+    ),
+    ...lights.flatMap((light) =>
+      cast.map((layer) =>
+        shadow(
+          scale(light.shade, layer.distance * height * field.shadow.reach * light.slope),
+          layer.blur * height * field.shadow.penumbra * response.penumbra * light.penumbra,
+          spread,
+          withAlpha(color, layer.alpha * field.shadow.strength * response.strength * light.darkness)
+        )
+      )
+    ),
+  ];
 }
 
 export {
-  ambientLift,
-  ambientOcclusion,
   at,
   BLACK,
   conic,
+  dropShadows,
   fill,
-  highlightShare,
+  highlightOf,
   inflate,
   inset,
   linear,
+  lightsOn,
+  lit,
   mix,
   opaque,
   radial,
   rgbOf,
   scale,
+  shadeOf,
   shadow,
-  shadowShare,
   solid,
   stops,
   TRANSPARENT,
   WHITE,
   withAlpha,
 };
-export type { Stop };
+export type { Drop, DropStack, Finish, Lift, Stop };

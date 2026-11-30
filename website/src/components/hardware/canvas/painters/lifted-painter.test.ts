@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { lightField, type LightField } from '../light-model';
-import { LIGHT_RIG, resolveRig } from '../light-rig';
+import { lightField, stageOf, type LightField } from '../light-model';
+import { LIGHT_RIG } from '../light-rig';
 import { RECESS_MATERIAL, SCREEN_MATERIAL } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintLifted } from './lifted-painter';
 
 const BOX: Shape = { x: 0, y: 0, width: 290, height: 140, radii: [9, 9, 9, 9], rotation: 0 };
+
+const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
 
 describe('paintLifted', () => {
   it('draws the pixel grid only on screens that show it', () => {
@@ -29,7 +31,7 @@ describe('paintLifted', () => {
 });
 
 function field(): LightField {
-  const resolved = lightField(resolveRig(LIGHT_RIG));
+  const resolved = lightField(LIGHT_RIG, stageOf(PANEL));
   if (resolved === null) throw new Error('unreadable rig');
   return resolved;
 }
