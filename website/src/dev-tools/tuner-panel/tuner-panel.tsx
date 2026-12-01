@@ -1,28 +1,51 @@
 'use client';
 
-import { useEffect } from 'react';
-import { TunableRow } from './tunable-rows';
-import { SECTIONS, type RowSpec, type SectionSpec, type TabSpec } from './tunable-sections';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { SearchField, SearchResults, SearchToggle } from './panel-search';
+import type { TargetSpec } from './panel-spec';
+import { TargetMenu, TargetPicker, useSelectedTarget } from './target-select';
+import { TunableSections } from './tunable-sections';
 import { remeasureCanvases } from '@/components/hardware/canvas/canvas-registry';
 import { useTunables } from '@/lib/tuner/react';
 import { Panel, Section } from '@/lib/tuner/ui';
 
+const PAGES: CSSProperties = { gap: 0 };
+const PAGE_BAR: CSSProperties = {
+  position: 'sticky',
+  top: 0,
+  zIndex: 1,
+  alignItems: 'center',
+  height: 'var(--space-10)',
+  backgroundColor: 'var(--figma-color-bg)',
+  borderBottom: '1px solid var(--figma-color-border)',
+};
+
 export function TunerPanel() {
+  const [target, selectTarget] = useSelectedTarget();
+  const [query, setQuery] = useState<string | null>(null);
+  const showTarget = (id: string) => {
+    setQuery(null);
+    selectTarget(id);
+  };
   return (
     <Panel.Root>
       <Panel.Trigger />
       <Panel.Drawer>
         <Panel.Header>
-          <Panel.Title>Tuner</Panel.Title>
+          {query === null ? (
+            <TargetMenu target={target} onSelect={showTarget} />
+          ) : (
+            <SearchField query={query} onQueryChange={setQuery} onClose={() => setQuery(null)} />
+          )}
+          <TargetPicker onPick={showTarget} />
+          <SearchToggle open={query !== null} onOpenChange={(open) => setQuery(open ? '' : null)} />
           <Panel.Undo />
           <Panel.Redo />
           <Panel.Close />
         </Panel.Header>
         <Panel.Body>
           <CanvasMeasurements />
-          {SECTIONS.map((section, index) => (
-            <TunableSection key={index} section={section} />
-          ))}
+          {query === null ? <TargetSettings key={target.id} target={target} /> : <SearchResults query={query} />}
         </Panel.Body>
         <Panel.Footer>
           <Panel.Reset />
@@ -39,46 +62,22 @@ function CanvasMeasurements() {
   return null;
 }
 
-function TunableSection({ section }: { section: SectionSpec }) {
+function TargetSettings({ target }: { target: TargetSpec }) {
+  if ('sections' in target) return <TunableSections sections={target.sections} />;
   return (
-    <Section.Root collapsible defaultOpen={section.open}>
-      <Section.Header>
-        <Section.Trigger>
-          <Section.Title>{section.title}</Section.Title>
-        </Section.Trigger>
-      </Section.Header>
-      <Section.Body>
-        {'tabs' in section ? <TunableTabs tabs={section.tabs} /> : <TunableRows rows={section.rows} />}
-      </Section.Body>
-    </Section.Root>
-  );
-}
-
-function TunableTabs({ tabs }: { tabs: readonly TabSpec[] }) {
-  return (
-    <Section.Tabs defaultValue={tabs[0]?.title}>
-      <Section.TabList>
-        {tabs.map((tab) => (
-          <Section.Tab key={tab.title} value={tab.title}>
-            {tab.title}
+    <Section.Tabs defaultValue={target.pages[0]?.title} style={PAGES}>
+      <Section.TabList style={PAGE_BAR}>
+        {target.pages.map((page) => (
+          <Section.Tab key={page.title} value={page.title}>
+            {page.title}
           </Section.Tab>
         ))}
       </Section.TabList>
-      {tabs.map((tab) => (
-        <Section.TabPanel key={tab.title} value={tab.title}>
-          <TunableRows rows={tab.rows} />
+      {target.pages.map((page) => (
+        <Section.TabPanel key={page.title} value={page.title} style={PAGES}>
+          <TunableSections sections={page.sections} />
         </Section.TabPanel>
       ))}
     </Section.Tabs>
   );
-}
-
-function TunableRows({ rows }: { rows: readonly RowSpec[] }) {
-  return rows.map((row) => <TunableRow key={rowKey(row)} spec={row} />);
-}
-
-function rowKey(row: RowSpec): string {
-  if (row.kind === 'constant') return row.id;
-  if (row.kind === 'field') return `${row.id}:${row.path.join('.')}`;
-  return row.name;
 }

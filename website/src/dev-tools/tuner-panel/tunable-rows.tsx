@@ -1,23 +1,51 @@
-import type { ReactNode } from 'react';
-import type { ColorSpec, ConstantSpec, FieldSpec, NumberSpec, RowSpec, Unit } from './tunable-sections';
+import type { CSSProperties, ReactNode } from 'react';
+import { FALLBACK_MOTION, motionCodec } from './motion-codec';
 import {
-  useProperty,
-  useTunable,
-  type ConstantControl,
-  type PropertyCodec,
-  type ValueControl,
-} from '@/lib/tuner/react';
+  grainRows,
+  type ColorRowSpec,
+  type ColorSource,
+  type ConstantSource,
+  type FieldSource,
+  type GrainRowSpec,
+  type LightRowSpec,
+  type MotionRowSpec,
+  type NumberCell,
+  type NumberPropertySource,
+  type NumberSource,
+  type PairRowSpec,
+  type RowSpec,
+  type SliderRowSpec,
+  type SwitchRowSpec,
+  type Unit,
+} from './panel-spec';
 import {
+  fieldControl,
+  isBoolean,
+  isNumber,
+  isRecord,
+  isString,
+  NO_RECORD,
+  valueAt,
+  withDefaultsAt,
+} from './record-fields';
+import type { AnimationType } from '@/lib/tuner/animation';
+import { useProperty, useTunable, type PropertyCodec, type ValueControl } from '@/lib/tuner/react';
+import {
+  AnimationField,
   ColorField,
   CSS_COLOR,
   cssNumber,
   LightAngle,
+  NoiseIcon,
   NumberField,
+  PanelPopover,
   ResetButton,
   Row,
   SliderField,
   SwitchField,
 } from '@/lib/tuner/ui';
+
+type ControlChildren<T> = { children(control: ValueControl<T>): ReactNode };
 
 const NUMBER_CODECS: Record<Unit, PropertyCodec<number>> = {
   '': cssNumber(),
@@ -25,99 +53,217 @@ const NUMBER_CODECS: Record<Unit, PropertyCodec<number>> = {
   em: cssNumber('em'),
 };
 const HALF_TURN = 180;
-const ANGLE_LAYOUT = { display: 'flex', alignItems: 'center', gap: 8 };
-const NO_RECORD: PlainRecord = {};
+const EASING_ONLY: readonly AnimationType[] = ['easing'];
+const SUMMARY_DECIMALS = 3;
+const GRAIN_POPOVER: CSSProperties = { width: 280 };
+const FIRST_LINE_LABEL: CSSProperties = { alignSelf: 'start', lineHeight: 'var(--space-6)' };
+const DIRECTION_LAYOUT: CSSProperties = { display: 'flex', gap: 'var(--space-2)' };
+const DIRECTION_INPUTS: CSSProperties = { display: 'flex', flex: 1, flexDirection: 'column', gap: 'var(--space-2)' };
 
-type PlainRecord = Readonly<Record<string, unknown>>;
-
-export function TunableRow({ spec }: { spec: RowSpec }) {
-  if (spec.kind === 'number') return <NumberPropertyRow spec={spec} />;
-  if (spec.kind === 'color') return <ColorPropertyRow spec={spec} />;
-  if (spec.kind === 'field') return <FieldRow spec={spec} />;
-  return <ConstantRow spec={spec} />;
+export function TunableRow({ row }: { row: RowSpec }) {
+  switch (row.kind) {
+    case 'slider':
+      return <SliderRow row={row} />;
+    case 'pair':
+      return <PairRow row={row} />;
+    case 'color':
+      return <ColorRow row={row} />;
+    case 'switch':
+      return <SwitchRow row={row} />;
+    case 'light':
+      return <LightRow row={row} />;
+    case 'grain':
+      return <GrainRow row={row} />;
+    case 'motion':
+      return <MotionRow row={row} />;
+  }
 }
 
-function NumberPropertyRow({ spec }: { spec: NumberSpec }) {
-  const control = useProperty(spec.name, { codec: NUMBER_CODECS[spec.unit] });
+export function rowKey(row: RowSpec): string {
+  if (row.kind === 'pair') return row.cells.map((cell) => sourceKey(cell.source)).join('+');
+  if (row.kind === 'light') return `${row.id}:${row.angle.join('.')}`;
+  return sourceKey(row.source);
+}
+
+function SliderRow({ row }: { row: SliderRowSpec }) {
   return (
-    <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-      <SliderField {...control} min={spec.min} max={spec.max} step={spec.step} suffix={spec.unit} />
-    </LabeledRow>
+    <NumberValue source={row.source}>
+      {(control) => (
+        <LabeledRow label={row.label} reset={<ResetButton {...control} />}>
+          <SliderField {...control} {...row.format} />
+        </LabeledRow>
+      )}
+    </NumberValue>
   );
 }
 
-function ColorPropertyRow({ spec }: { spec: ColorSpec }) {
-  const control = useProperty(spec.name, { codec: CSS_COLOR });
+function PairRow({ row }: { row: PairRowSpec }) {
+  const [first, second] = row.cells;
+  if (first.source.kind === 'field' && second.source.kind === 'field' && first.source.id === second.source.id) {
+    return (
+      <FieldPairRow cells={[first, second]} id={first.source.id} paths={[first.source.path, second.source.path]} />
+    );
+  }
   return (
-    <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-      <ColorField {...control} />
-    </LabeledRow>
+    <NumberValue source={first.source}>
+      {(firstControl) => (
+        <NumberValue source={second.source}>
+          {(secondControl) => (
+            <PairLayout
+              cells={[first, second]}
+              controls={[firstControl, secondControl]}
+              onReset={() => {
+                if (firstControl.changed) firstControl.onReset();
+                if (secondControl.changed) secondControl.onReset();
+              }}
+            />
+          )}
+        </NumberValue>
+      )}
+    </NumberValue>
   );
 }
 
-function FieldRow({ spec }: { spec: FieldSpec }) {
-  const material = useTunable(spec.id, isRecord, NO_RECORD);
-  const { input } = spec;
-  if (input.kind === 'color') {
-    const control = fieldControl(material, spec.path, isString, '');
-    return (
-      <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-        <ColorField {...control} />
-      </LabeledRow>
-    );
-  }
-  if (input.kind === 'switch') {
-    const control = fieldControl(material, spec.path, isBoolean, false);
-    return (
-      <SelfLabeledRow reset={<ResetButton {...control} />}>
-        <SwitchField {...control} label={spec.label} />
-      </SelfLabeledRow>
-    );
-  }
-  const control = fieldControl(material, spec.path, isNumber, 0);
-  if (input.kind === 'angle') {
-    return (
-      <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-        <div style={ANGLE_LAYOUT}>
-          <LightAngle value={control.value} onValueChange={control.onValueChange} />
-          <NumberField {...control} min={-HALF_TURN} max={HALF_TURN} step={1} suffix="°" />
+type FieldPairRowProps = {
+  cells: readonly [NumberCell, NumberCell];
+  id: string;
+  paths: readonly [readonly string[], readonly string[]];
+};
+
+function FieldPairRow({ cells, id, paths }: FieldPairRowProps) {
+  const record = useTunable(id, isRecord, NO_RECORD);
+  const controls: PairLayoutProps['controls'] = [
+    fieldControl(record, paths[0], isNumber, 0),
+    fieldControl(record, paths[1], isNumber, 0),
+  ];
+  return (
+    <PairLayout cells={cells} controls={controls} onReset={() => record.onValueChange(withDefaultsAt(record, paths))} />
+  );
+}
+
+type PairLayoutProps = {
+  cells: readonly [NumberCell, NumberCell];
+  controls: readonly [ValueControl<number>, ValueControl<number>];
+  onReset(): void;
+};
+
+function PairLayout({ cells, controls, onReset }: PairLayoutProps) {
+  return (
+    <Row.Root>
+      {cells.map((cell, index) => (
+        <Row.Field key={cell.label}>
+          <Row.Label>{cell.label}</Row.Label>
+          <NumberField {...controls[index]} {...cell.format} />
+        </Row.Field>
+      ))}
+      <Row.Rail>
+        <ResetButton changed={controls.some((control) => control.changed)} onReset={onReset} />
+      </Row.Rail>
+    </Row.Root>
+  );
+}
+
+function ColorRow({ row }: { row: ColorRowSpec }) {
+  return (
+    <ColorValue source={row.source}>
+      {(control) => (
+        <LabeledRow label={row.label} reset={<ResetButton {...control} />}>
+          <ColorField {...control} />
+        </LabeledRow>
+      )}
+    </ColorValue>
+  );
+}
+
+function SwitchRow({ row }: { row: SwitchRowSpec }) {
+  return (
+    <FieldValue source={row.source} check={isBoolean} fallback={false}>
+      {(control) => (
+        <Row.Root>
+          <Row.Field span={2}>
+            <SwitchField {...control} label={row.label} />
+          </Row.Field>
+          <Row.Rail>
+            <ResetButton {...control} />
+          </Row.Rail>
+        </Row.Root>
+      )}
+    </FieldValue>
+  );
+}
+
+function LightRow({ row }: { row: LightRowSpec }) {
+  const record = useTunable(row.id, isRecord, NO_RECORD);
+  const angle = fieldControl(record, row.angle, isNumber, 0);
+  const intensity = fieldControl(record, row.intensity, isNumber, 0);
+  const reset = () => record.onValueChange(withDefaultsAt(record, [row.angle, row.intensity]));
+  return (
+    <LabeledRow
+      label={row.label}
+      labelStyle={FIRST_LINE_LABEL}
+      reset={<ResetButton changed={angle.changed || intensity.changed} onReset={reset} />}
+    >
+      <div style={DIRECTION_LAYOUT}>
+        <LightAngle value={angle.value} onValueChange={angle.onValueChange} />
+        <div style={DIRECTION_INPUTS}>
+          <NumberField {...angle} aria-label="Angle" min={-HALF_TURN} max={HALF_TURN} step={1} suffix="°" />
+          <NumberField {...intensity} {...row.format} aria-label="Intensity" />
         </div>
-      </LabeledRow>
-    );
-  }
-  return (
-    <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-      <SliderField
-        {...control}
-        min={input.min}
-        max={input.max}
-        step={input.step}
-        suffix={input.suffix}
-        allowedUnits={input.allowedUnits}
-        scale={input.scale}
-        precision={input.precision}
-        curve={input.curve}
-      />
+      </div>
     </LabeledRow>
   );
 }
 
-function ConstantRow({ spec }: { spec: ConstantSpec }) {
-  const control = useTunable(spec.id, isNumber, spec.fallback);
-  return (
-    <LabeledRow label={spec.label} reset={<ResetButton {...control} />}>
-      <SliderField {...control} min={spec.min} max={spec.max} step={spec.step} />
-    </LabeledRow>
-  );
-}
-
-type LabeledRowProps = { label: string; reset: ReactNode; children: ReactNode };
-
-function LabeledRow({ label, reset, children }: LabeledRowProps) {
+function GrainRow({ row }: { row: GrainRowSpec }) {
+  const record = useTunable(row.source.id, isRecord, NO_RECORD);
+  const grain = valueAt(record.value, row.source.path);
   return (
     <Row.Root>
       <Row.Field span={2}>
-        <Row.Label>{label}</Row.Label>
+        <PanelPopover.Root>
+          <PanelPopover.Toggle
+            icon={<NoiseIcon size="6" />}
+            label={row.label}
+            summary={grainSummary(grain)}
+            disabled={record.disabled}
+          />
+          <PanelPopover.Popup style={GRAIN_POPOVER}>
+            <PanelPopover.Header>
+              <PanelPopover.Title>{row.label}</PanelPopover.Title>
+              <PanelPopover.Controls>
+                <PanelPopover.Close />
+              </PanelPopover.Controls>
+            </PanelPopover.Header>
+            <PanelPopover.Body>
+              {grainRows(row.source).map((grainRow) => (
+                <TunableRow key={rowKey(grainRow)} row={grainRow} />
+              ))}
+            </PanelPopover.Body>
+          </PanelPopover.Popup>
+        </PanelPopover.Root>
+      </Row.Field>
+    </Row.Root>
+  );
+}
+
+function MotionRow({ row }: { row: MotionRowSpec }) {
+  const control = useTunable(row.source.id, motionCodec(row.source.path), FALLBACK_MOTION);
+  return (
+    <Row.Root>
+      <Row.Field span={2}>
+        <AnimationField {...control} label={row.label} types={EASING_ONLY} delay={false} />
+      </Row.Field>
+    </Row.Root>
+  );
+}
+
+type LabeledRowProps = { label: string; labelStyle?: CSSProperties; reset: ReactNode; children: ReactNode };
+
+function LabeledRow({ label, labelStyle, reset, children }: LabeledRowProps) {
+  return (
+    <Row.Root inline>
+      <Row.Field span={2}>
+        <Row.Label style={labelStyle}>{label}</Row.Label>
         {children}
       </Row.Field>
       <Row.Rail>{reset}</Row.Rail>
@@ -125,78 +271,61 @@ function LabeledRow({ label, reset, children }: LabeledRowProps) {
   );
 }
 
-function SelfLabeledRow({ reset, children }: Omit<LabeledRowProps, 'label'>) {
+function NumberValue({ source, children }: { source: NumberSource } & ControlChildren<number>) {
+  if (source.kind === 'property') return <NumberPropertyValue source={source}>{children}</NumberPropertyValue>;
+  if (source.kind === 'constant') return <ConstantValue source={source}>{children}</ConstantValue>;
   return (
-    <Row.Root>
-      <Row.Field span={2}>{children}</Row.Field>
-      <Row.Rail>{reset}</Row.Rail>
-    </Row.Root>
+    <FieldValue source={source} check={isNumber} fallback={0}>
+      {children}
+    </FieldValue>
   );
 }
 
-function fieldControl<T>(
-  material: ConstantControl<PlainRecord>,
-  path: readonly string[],
-  check: (value: unknown) => value is T,
-  fallback: T
-): ValueControl<T> {
-  const value = valueAt(material.value, path);
-  const defaultValue = valueAt(material.defaultValue, path);
-  if (!check(value) || !check(defaultValue)) return disabledControl(fallback);
-  const write = (next: T) => withValueAt(material.value, path, next);
-  return {
-    value,
-    defaultValue,
-    changed: !Object.is(value, defaultValue),
-    disabled: material.disabled,
-    onValueChange: (next) => material.onValueChange(write(next)),
-    onPreviewChange: (next) => material.onPreviewChange(next === null ? null : write(next)),
-    onReset: () => {
-      material.onValueChange(write(defaultValue));
-    },
-  };
+function ColorValue({ source, children }: { source: ColorSource } & ControlChildren<string>) {
+  if (source.kind === 'property') return <ColorPropertyValue name={source.name}>{children}</ColorPropertyValue>;
+  return (
+    <FieldValue source={source} check={isString} fallback="">
+      {children}
+    </FieldValue>
+  );
 }
 
-function disabledControl<T>(fallback: T): ValueControl<T> {
-  return {
-    value: fallback,
-    defaultValue: fallback,
-    changed: false,
-    disabled: true,
-    onValueChange: () => false,
-    onPreviewChange: () => false,
-    onReset: () => undefined,
-  };
+function NumberPropertyValue({ source, children }: { source: NumberPropertySource } & ControlChildren<number>) {
+  return children(useProperty(source.name, { codec: NUMBER_CODECS[source.unit] }));
 }
 
-function valueAt(record: PlainRecord, path: readonly string[]): unknown {
-  let current: unknown = record;
-  for (const key of path) {
-    if (!isRecord(current)) return undefined;
-    current = current[key];
-  }
-  return current;
+function ColorPropertyValue({ name, children }: { name: string } & ControlChildren<string>) {
+  return children(useProperty(name, { codec: CSS_COLOR }));
 }
 
-function withValueAt(record: PlainRecord, path: readonly string[], next: unknown): PlainRecord {
-  const [key, ...rest] = path;
-  if (key === undefined) return record;
-  const child = record[key];
-  return { ...record, [key]: rest.length === 0 ? next : withValueAt(isRecord(child) ? child : NO_RECORD, rest, next) };
+function ConstantValue({ source, children }: { source: ConstantSource } & ControlChildren<number>) {
+  return children(useTunable(source.id, isNumber, source.fallback));
 }
 
-function isRecord(value: unknown): value is PlainRecord {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+type FieldValueProps<T> = {
+  source: FieldSource;
+  check: (value: unknown) => value is T;
+  fallback: T;
+} & ControlChildren<T>;
+
+function FieldValue<T>({ source, check, fallback, children }: FieldValueProps<T>) {
+  const record = useTunable(source.id, isRecord, NO_RECORD);
+  return children(fieldControl(record, source.path, check, fallback));
 }
 
-function isString(value: unknown): value is string {
-  return typeof value === 'string';
+function grainSummary(grain: unknown): string {
+  const amount = valueAt(grain, ['amount']);
+  const size = valueAt(grain, ['size']);
+  if (!isNumber(amount) || !isNumber(size)) return '';
+  return `${roundForSummary(amount)}, size ${roundForSummary(size)}`;
 }
 
-function isBoolean(value: unknown): value is boolean {
-  return typeof value === 'boolean';
+function roundForSummary(value: number): number {
+  return Number(value.toFixed(SUMMARY_DECIMALS));
 }
 
-function isNumber(value: unknown): value is number {
-  return typeof value === 'number';
+function sourceKey(source: NumberSource | ColorSource): string {
+  if (source.kind === 'field') return `${source.id}:${source.path.join('.')}`;
+  if (source.kind === 'constant') return source.id;
+  return source.name;
 }
