@@ -7,7 +7,7 @@ import {
   SHOULDER_KNEE,
   SOURCE_WIDENING,
 } from './light-model';
-import { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, SIGMA_PER_BLUR, type GrainTile, type PackedOp } from './paint-ops';
+import { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, SIGMA_PER_BLUR, type PackedOp } from './paint-ops';
 
 type CanvasProgram = {
   readonly program: WebGLProgram;
@@ -17,10 +17,7 @@ type CanvasProgram = {
   readonly uniforms: {
     readonly canvasSize: WebGLUniformLocation | null;
     readonly scale: WebGLUniformLocation | null;
-    readonly speckleShift: WebGLUniformLocation | null;
     readonly bounds: WebGLUniformLocation | null;
-    readonly grain: WebGLUniformLocation | null;
-    readonly speckle: WebGLUniformLocation | null;
     readonly disk: WebGLUniformLocation | null;
   };
 };
@@ -29,16 +26,7 @@ type ProgramResult = { ok: true; program: CanvasProgram } | { ok: false; reason:
 
 type LinkStatus = 'pending' | 'linked' | 'failed';
 
-type CanvasTarget = {
-  readonly width: number;
-  readonly height: number;
-  readonly scale: number;
-  readonly speckleShift: number;
-};
-
-type GrainTextures = { readonly grain: WebGLTexture; readonly speckle: WebGLTexture };
-
-type TileLookup = (tile: GrainTile) => GrainTextures | null;
+type CanvasTarget = { readonly width: number; readonly height: number; readonly scale: number };
 
 const OP_BLOCK = 'OpData';
 const OP_BLOCK_BINDING = 0;
@@ -48,10 +36,7 @@ const OP_HEADER_VECTORS = 9;
 const VECTOR_BYTES = 16;
 const OP_BLOCK_BYTES = MAX_OP_VECTORS * VECTOR_BYTES;
 const QUAD_VERTICES = 4;
-const GRAIN_RANGE = 8;
-const GRAIN_UNIT = 0;
-const SPECKLE_UNIT = 1;
-const DISK_UNIT = 2;
+const DISK_UNIT = 0;
 
 const VERTEX_SHADER = `#version 300 es
 uniform vec2 uCanvasSize;
@@ -73,10 +58,7 @@ layout(std140) uniform ${OP_BLOCK} { vec4 data[${MAX_OP_VECTORS}]; };
 layout(std140) uniform ${LIGHT_BLOCK} { vec4 lights[${LIGHT_VECTORS}]; };
 uniform vec2 uCanvasSize;
 uniform float uScale;
-uniform sampler2D uGrain;
-uniform sampler2D uSpeckle;
 uniform sampler2D uDisk;
-uniform float uSpeckleShift;
 out vec4 outColor;
 
 const float SQRT1_2 = 0.7071067811865476;
@@ -90,10 +72,8 @@ const float SHOULDER_DESATURATION = ${SHOULDER_DESATURATION.toFixed(4)};
 const int MAX_LIGHTS = ${MAX_LIGHTS};
 const float INV_SQRT_2PI = 0.3989422804014327;
 const float SIGMA_PER_BLUR = ${SIGMA_PER_BLUR.toFixed(4)};
-const float SPECKLE_SLOPE = 51.0;
 const float HARD_EDGE_SIGMA = 0.5;
 const float PIXEL_VARIANCE = 1.0 / 12.0;
-const float GRAIN_RANGE = ${GRAIN_RANGE.toFixed(1)};
 const float DISK_REACH = ${DISK_REACH_SIGMAS.toFixed(1)};
 const float DISK_TABLE_SIZE = ${DISK_TABLE_SIZE.toFixed(1)};
 const float GL_X[4] = float[4](0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363);
@@ -394,23 +374,6 @@ vec4 shadowOp(vec2 p, int at) {
   return color;
 }
 
-float grainField(sampler2D field, vec2 p, vec2 origin, float period) {
-  vec2 uv = (p - origin) / period;
-  return (texture(field, uv).r - 0.5) * GRAIN_RANGE;
-}
-
-vec4 grainLayer(vec4 below, vec2 p, int at, float coverage) {
-  vec4 placement = data[at];
-  vec4 tone = data[at + 1];
-  vec4 speckle = data[at + 2];
-  float grain = tone.x + tone.y * grainField(uGrain, p, placement.xy, placement.z);
-  vec4 color = blendOver(below, vec3(grain), placement.w * coverage, 1);
-  if (tone.z <= 0.0) return color;
-  float speckleGrain = tone.x + tone.y * grainField(uSpeckle, p, placement.xy + speckle.yz, placement.z * speckle.x);
-  float lit = clamp((speckleGrain - tone.w - uSpeckleShift) * SPECKLE_SLOPE + 0.5, 0.0, 1.0);
-  return blendOver(color, vec3(lit), tone.z * coverage, 2);
-}
-
 vec4 bodyOp(vec2 p, int at) {
   int count = int(data[at].x);
   int cursor = at + 1;
@@ -433,16 +396,11 @@ vec4 bodyOp(vec2 p, int at) {
       int mode = int(settings.x);
       color = mode == 0 ? sourceOver(color, paint * alpha)
         : blendOver(color, paint.a > 0.0 ? paint.rgb / paint.a : vec3(0.0), paint.a * alpha, mode);
-    } else if (kind == 2) {
+    } else {
       cursor = body + 2;
       float alpha = shadowAlpha(p, area, data[body], true);
       if (alpha <= 0.0) continue;
       color = sourceOver(color, data[body + 1] * alpha * shapeCoverage(p, area));
-    } else {
-      cursor = body + 3;
-      float coverage = shapeCoverage(p, area);
-      if (coverage <= 0.0) continue;
-      color = grainLayer(color, p, body, coverage);
     }
   }
   return color;
@@ -525,10 +483,7 @@ function createCanvasProgram(gl: WebGL2RenderingContext): ProgramResult {
       uniforms: {
         canvasSize: gl.getUniformLocation(program, 'uCanvasSize'),
         scale: gl.getUniformLocation(program, 'uScale'),
-        speckleShift: gl.getUniformLocation(program, 'uSpeckleShift'),
         bounds: gl.getUniformLocation(program, 'uBounds'),
-        grain: gl.getUniformLocation(program, 'uGrain'),
-        speckle: gl.getUniformLocation(program, 'uSpeckle'),
         disk: gl.getUniformLocation(program, 'uDisk'),
       },
     },
@@ -550,10 +505,8 @@ function drawOps(
   program: CanvasProgram,
   ops: readonly PackedOp[],
   lights: Float32Array,
-  target: CanvasTarget,
-  tiles: TileLookup
+  target: CanvasTarget
 ): void {
-  const textures = ops.map((op) => (op.tile === null ? null : tiles(op.tile)));
   const alignment = Math.max(VECTOR_BYTES, Number(gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT)));
   const offsets = blockOffsets(ops, alignment);
   const upload = new Float32Array((offsets.total + OP_BLOCK_BYTES) / Float32Array.BYTES_PER_ELEMENT);
@@ -566,23 +519,12 @@ function drawOps(
   gl.bufferData(gl.UNIFORM_BUFFER, upload, gl.STREAM_DRAW);
   gl.uniform2f(program.uniforms.canvasSize, target.width, target.height);
   gl.uniform1f(program.uniforms.scale, target.scale);
-  gl.uniform1f(program.uniforms.speckleShift, target.speckleShift);
-  gl.uniform1i(program.uniforms.grain, GRAIN_UNIT);
-  gl.uniform1i(program.uniforms.speckle, SPECKLE_UNIT);
   gl.uniform1i(program.uniforms.disk, DISK_UNIT);
   gl.activeTexture(gl.TEXTURE0 + DISK_UNIT);
   gl.bindTexture(gl.TEXTURE_2D, program.disk);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   ops.forEach((op, index) => {
-    const tile = textures[index];
-    if (op.tile !== null && tile === null) return;
-    if (tile !== null) {
-      gl.activeTexture(gl.TEXTURE0 + GRAIN_UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, tile.grain);
-      gl.activeTexture(gl.TEXTURE0 + SPECKLE_UNIT);
-      gl.bindTexture(gl.TEXTURE_2D, tile.speckle);
-    }
     const { x, y, width, height } = op.bounds;
     gl.uniform4f(program.uniforms.bounds, x, y, x + width, y + height);
     gl.bindBufferRange(gl.UNIFORM_BUFFER, OP_BLOCK_BINDING, program.buffer, offsets.starts[index], OP_BLOCK_BYTES);
@@ -626,5 +568,5 @@ function blockOffsets(ops: readonly PackedOp[], alignment: number): { starts: nu
   return { starts, total };
 }
 
-export { createCanvasProgram, drawOps, GRAIN_RANGE, linkStatus };
-export type { CanvasProgram, CanvasTarget, GrainTextures, LinkStatus, ProgramResult, TileLookup };
+export { createCanvasProgram, drawOps, linkStatus };
+export type { CanvasProgram, CanvasTarget, LinkStatus, ProgramResult };

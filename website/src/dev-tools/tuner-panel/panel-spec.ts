@@ -44,12 +44,9 @@ export type LightRowSpec = {
   format: NumberFormat;
 };
 
-export type GrainRowSpec = { kind: 'grain'; label: string; source: FieldSource };
-
 export type MotionRowSpec = { kind: 'motion'; label: string; source: FieldSource };
 
-export type RowSpec =
-  SliderRowSpec | PairRowSpec | ColorRowSpec | SwitchRowSpec | LightRowSpec | GrainRowSpec | MotionRowSpec;
+export type RowSpec = SliderRowSpec | PairRowSpec | ColorRowSpec | SwitchRowSpec | LightRowSpec | MotionRowSpec;
 
 export type TabSpec = { title: string; rows: readonly RowSpec[] };
 
@@ -64,8 +61,6 @@ export type TargetSpec = { id: string; label: string; selector: string } & (
 const FINE_STEP = 0.01;
 const PERCENT = 100;
 const TIMES = { suffix: '×', allowedUnits: ['x'] };
-const GRAIN_SIZE: NumberFormat = { min: 128, max: 1024, step: 8 };
-const GRAIN_OFFSET: NumberFormat = { min: 0, max: 1024, step: 1 };
 
 export function field(id: string, path: string): FieldSource {
   return { kind: 'field', id, path: path.split('.') };
@@ -111,36 +106,12 @@ export function toggle(label: string, source: FieldSource): SwitchRowSpec {
   return { kind: 'switch', label, source };
 }
 
-export function grain(id: string, path = 'grain'): GrainRowSpec {
-  return { kind: 'grain', label: 'Grain', source: field(id, path) };
-}
-
 export function motion(label: string, id: string, path: string): MotionRowSpec {
   return { kind: 'motion', label, source: field(id, path) };
 }
 
 export function lightDirection(id: string, light: string, format: NumberFormat): LightRowSpec {
   return { kind: 'light', label: 'Direction', id, angle: [light, 'angle'], intensity: [light, 'intensity'], format };
-}
-
-export function grainRows({ id, path }: FieldSource): readonly RowSpec[] {
-  const at = (key: string): FieldSource => ({ kind: 'field', id, path: [...path, ...key.split('.')] });
-  return [
-    slider('Amount', at('amount'), fine(1)),
-    slider('Size', at('size'), GRAIN_SIZE),
-    slider('Mean', at('mean'), { min: 0, max: 1, step: 0.001 }),
-    slider('Contrast', at('contrast'), { min: 0, max: 0.1, step: 0.0005 }),
-    slider('Softness', at('softness'), fine(2)),
-    slider('Stretch', at('stretch'), fine(4, 0.25)),
-    slider('Seed', at('seed'), { min: 1, max: 100, step: 1 }),
-    slider('Speckle', at('speckle.amount'), fine(1)),
-    slider('Threshold', at('speckle.threshold'), { min: 0, max: 1, step: 0.001 }),
-    slider('Speckle scale', at('speckle.scale'), fine(4, 0.5)),
-    pair(
-      cell('Offset X', at('speckle.offset.0'), GRAIN_OFFSET),
-      cell('Offset Y', at('speckle.offset.1'), GRAIN_OFFSET)
-    ),
-  ];
 }
 
 export function fine(max: number, min = 0): NumberFormat {

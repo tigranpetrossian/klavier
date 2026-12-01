@@ -61,7 +61,7 @@ describe('projectKit', () => {
   it('keeps the calibrated flat colors and the baseline glyph strength under the authored light', () => {
     const projection = projectKit({ rig: AUTHORED_RIG, materials: readKitMaterials() });
     expect(projection).toMatchObject({
-      '--flat-surface': '#84887d',
+      '--flat-surface': '#7e8177',
       '--flat-key': '#c7c1bd',
       '--flat-knob': '#b5b0aa',
       '--flat-slider': '#c3beb8',

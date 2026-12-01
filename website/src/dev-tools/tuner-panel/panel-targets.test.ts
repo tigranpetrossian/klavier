@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { motionCodec } from './motion-codec';
 import {
-  grainRows,
   type ColorSource,
   type FieldSource,
   type NumberCell,
@@ -113,9 +112,7 @@ describe('TARGETS', () => {
 function allRows(): RowSpec[] {
   return TARGETS.flatMap((target) =>
     'pages' in target ? target.pages.flatMap((page) => page.sections) : target.sections
-  )
-    .flatMap(sectionRows)
-    .flatMap((row) => (row.kind === 'grain' ? [row, ...grainRows(row.source)] : [row]));
+  ).flatMap(sectionRows);
 }
 
 function sectionRows(section: SectionSpec): readonly RowSpec[] {
@@ -136,7 +133,6 @@ function fieldValues(): (NamedValue & { kind: string })[] {
     if (row.kind === 'pair') return row.cells.flatMap((cell) => fieldValue(cell.source, 'number'));
     if (row.kind === 'color') return fieldValue(row.source, 'string');
     if (row.kind === 'switch') return fieldValue(row.source, 'boolean');
-    if (row.kind === 'grain') return fieldValue(row.source, 'record');
     if (row.kind === 'motion') return fieldValue(row.source, 'record');
     if (row.kind === 'light') {
       return [

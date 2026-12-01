@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { changedArea, snapToDeviceGrid, type PackedFrame } from './frame-diff';
 import type { CssBox } from './kit-tokens';
-import type { GrainTile, PackedOp } from './paint-ops';
+import type { PackedOp } from './paint-ops';
 
-const TILE: GrainTile = { seed: 1, softness: 0.35, stretch: 1.14, size: 128 };
 const LIGHTS = [0, 0, 8, 1];
 
 describe('changedArea', () => {
@@ -24,12 +23,6 @@ describe('changedArea', () => {
   it('redraws the bounds of an op whose packed data changed in place', () => {
     const next = frame();
     next[2] = op({ x: 100, y: 0, width: 10, height: 10 }, [3, 0.25]);
-    expect(changedArea(packed(frame()), packed(next))).toEqual({ x: 100, y: 0, width: 10, height: 10 });
-  });
-
-  it('redraws the bounds of an op whose grain tile changed', () => {
-    const next = frame();
-    next[2] = op({ x: 100, y: 0, width: 10, height: 10 }, [3, 0.5], { ...TILE, seed: 2 });
     expect(changedArea(packed(frame()), packed(next))).toEqual({ x: 100, y: 0, width: 10, height: 10 });
   });
 
@@ -84,10 +77,10 @@ function frame(): PackedOp[] {
   return [
     op({ x: 0, y: 0, width: 200, height: 100 }, [1, 0]),
     op({ x: 20, y: 10, width: 5, height: 5 }, [2, 0.5]),
-    op({ x: 100, y: 0, width: 10, height: 10 }, [3, 0.5], TILE),
+    op({ x: 100, y: 0, width: 10, height: 10 }, [3, 0.5]),
   ];
 }
 
-function op(bounds: CssBox, data: readonly number[], tile: GrainTile | null = null): PackedOp {
-  return { data: Float32Array.from(data), bounds: { ...bounds }, tile: tile === null ? null : { ...tile } };
+function op(bounds: CssBox, data: readonly number[]): PackedOp {
+  return { data: Float32Array.from(data), bounds: { ...bounds } };
 }

@@ -48,6 +48,8 @@ type LocalLights = readonly [main: LocalLight, ...rest: LocalLight[]];
 
 type Shading = { readonly irradiance: Rgb; readonly specular: Rgb };
 
+type Lobe = { readonly share: number; readonly grazing: number };
+
 type Reach = {
   readonly offset: Point;
   readonly distance: number;
@@ -162,13 +164,19 @@ function lobeWidth(roughness: number, width: number, distance: number): number {
 }
 
 function specularShare(toward: Point, view: Point, alpha: number): number {
+  const lobe = microfacetLobe(toward, view, alpha);
+  return lobe.share * (REFLECTANCE + (1 - REFLECTANCE) * lobe.grazing);
+}
+
+function microfacetLobe(toward: Point, view: Point, alpha: number): Lobe {
   const half = unit([toward[0] + view[0], toward[1] + view[1], toward[2] + view[2]]);
   const lightCosine = Math.max(0, toward[2]);
   const viewCosine = Math.max(GRAZING, view[2]);
   const viewHalf = clampUnit(view[0] * half[0] + view[1] * half[1] + view[2] * half[2]);
-  return (
-    Math.PI * ggx(Math.max(0, half[2]), alpha) * smithVisibility(viewCosine, lightCosine, alpha) * schlick(viewHalf)
-  );
+  return {
+    share: Math.PI * ggx(Math.max(0, half[2]), alpha) * smithVisibility(viewCosine, lightCosine, alpha),
+    grazing: (1 - viewHalf) ** 5,
+  };
 }
 
 function attenuation(light: FieldLight, distance: number): number {
@@ -288,10 +296,6 @@ function smithVisibility(viewCosine: number, lightCosine: number, alpha: number)
   const alongView = lightCosine * Math.sqrt(viewCosine * viewCosine * (1 - squared) + squared);
   const alongLight = viewCosine * Math.sqrt(lightCosine * lightCosine * (1 - squared) + squared);
   return 0.5 / (alongView + alongLight);
-}
-
-function schlick(cosine: number): number {
-  return REFLECTANCE + (1 - REFLECTANCE) * (1 - cosine) ** 5;
 }
 
 function unit(vector: Point): Point {

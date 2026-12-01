@@ -2,7 +2,6 @@ import type { KitTokens, Rgb, Rgba } from '../kit-tokens';
 import { mixOklab, type LightField, type LocalLight } from '../light-model';
 import type { BackdropMaterial } from '../materials';
 import type { BodyLayer, PaintOp, Shape } from '../paint-ops';
-import { grainLayer } from './grain-layer';
 import { lightsOn } from './paint-helpers';
 
 const GLOW_SIZE = 0.85;
@@ -30,8 +29,6 @@ function paintBackdrop(
     },
     ...lightsOn(light, box).map((term) => glow(box, term, material.glow, page)),
   ];
-  const grain = grainLayer(box, material.grain);
-  if (grain !== null) layers.push(grain);
   return [{ kind: 'body', layers, clip: null, covered: panel }];
 }
 

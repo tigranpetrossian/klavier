@@ -7,30 +7,13 @@ type EdgeResponse = { highlight: number; shadow: number };
 
 type RecessResponse = { depth: number; highlight: number; shadow: number; softness: number };
 
-type Speckle = { amount: number; threshold: number; scale: number; offset: readonly [x: number, y: number] };
-
-type Grain = {
-  amount: number;
-  size: number;
-  mean: number;
-  contrast: number;
-  softness: number;
-  stretch: number;
-  seed: number;
-  speckle: Speckle;
-};
-
-type BackdropMaterial = { glow: number; grain: Grain };
+type BackdropMaterial = { glow: number };
 
 type SurfaceMaterial = {
   color: Color;
   roughness: number;
-  edge: Color;
-  thickness: number;
-  chamfer: number;
   vignette: number;
   shadow: ShadowResponse;
-  grain: Grain;
 };
 
 type RecessMaterial = {
@@ -43,9 +26,9 @@ type RecessMaterial = {
   softness: number;
 };
 
-type RuleMaterial = { recess: RecessResponse; grain: Grain };
+type RuleMaterial = { recess: RecessResponse };
 
-type KeyBayMaterial = { recess: RecessResponse; reach: number; grain: Grain };
+type KeyBayMaterial = { recess: RecessResponse; reach: number };
 
 type KeyMaterial = {
   cap: Color;
@@ -60,7 +43,6 @@ type KeyMaterial = {
   heldDepth: number;
   hole: RecessResponse;
   pressMotion: Tween;
-  grain: Grain;
 };
 
 type KnobPointer = { color: Color; length: number; width: number; inset: number };
@@ -83,7 +65,6 @@ type KnobMaterial = {
   scale: KnobScale;
   hole: RecessResponse;
   arc: RecessResponse;
-  grain: Grain;
 };
 
 type SliderMaterial = {
@@ -101,7 +82,6 @@ type SliderMaterial = {
   stripWidth: number;
   slot: RecessResponse;
   meterMotion: Tween;
-  grain: Grain;
 };
 
 type ScreenMaterial = {
@@ -111,12 +91,11 @@ type ScreenMaterial = {
   grid: number;
   bezel: RecessResponse;
   reach: number;
-  grain: Grain;
 };
 
-type MeterMaterial = { signal: Color; peak: Color; offOpacity: number; releaseMotion: Tween; grain: Grain };
+type MeterMaterial = { signal: Color; peak: Color; offOpacity: number; releaseMotion: Tween };
 
-type LampMaterial = { housing: Color; fadeMotion: Tween; grain: Grain };
+type LampMaterial = { housing: Color; fadeMotion: Tween };
 
 type KitMaterials = {
   readonly backdrop: BackdropMaterial;
@@ -132,38 +111,13 @@ type KitMaterials = {
   readonly lamp: LampMaterial;
 };
 
-const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', {
-  glow: 0.09,
-  grain: {
-    amount: 0.5,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
-});
+const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', { glow: 0.09 });
 
 const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   color: '#81847b',
   roughness: 0.45,
-  edge: '#50534c',
-  thickness: 3,
-  chamfer: 1,
   vignette: 1,
   shadow: { strength: 1, penumbra: 1, reach: 1, contact: 1 },
-  grain: {
-    amount: 0.5,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0.14, threshold: 0.593, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const RECESS_MATERIAL = tunable<RecessMaterial>('kit.recess', {
@@ -178,31 +132,11 @@ const RECESS_MATERIAL = tunable<RecessMaterial>('kit.recess', {
 
 const RULE_MATERIAL = tunable<RuleMaterial>('kit.rule', {
   recess: { depth: 0.46, highlight: 1.07, shadow: 0, softness: 0 },
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const KEY_BAY_MATERIAL = tunable<KeyBayMaterial>('kit.keyBay', {
   recess: { depth: 1.3, highlight: 1.3, shadow: 1.3, softness: 1 },
   reach: 2,
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
@@ -218,16 +152,6 @@ const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
   heldDepth: 1.6,
   hole: { depth: 1, highlight: 0.6, shadow: 1, softness: 0.2 },
   pressMotion: { duration: 90, easing: [0, 0, 0.58, 1] },
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
@@ -246,16 +170,6 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
   scale: { gap: 9, arcWidth: 2, dotSize: 2.5, printed: 0.5 },
   hole: { depth: 1.15, highlight: 0.2, shadow: 1.15, softness: 1 },
   arc: { depth: 0.75, highlight: 0.55, shadow: 0.92, softness: 1 },
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
@@ -273,16 +187,6 @@ const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
   stripWidth: 2,
   slot: { depth: 1, highlight: 1, shadow: 1, softness: 1 },
   meterMotion: { duration: 60, easing: [0, 0, 1, 1] },
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const SCREEN_MATERIAL = tunable<ScreenMaterial>('kit.screen', {
@@ -292,16 +196,6 @@ const SCREEN_MATERIAL = tunable<ScreenMaterial>('kit.screen', {
   grid: 0.22,
   bezel: { depth: 1.3, highlight: 1.3, shadow: 1.3, softness: 1 },
   reach: 4,
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const METER_MATERIAL = tunable<MeterMaterial>('kit.meter', {
@@ -309,31 +203,11 @@ const METER_MATERIAL = tunable<MeterMaterial>('kit.meter', {
   peak: '#ee895e',
   offOpacity: 0.1,
   releaseMotion: { duration: 90, easing: [0, 0, 1, 1] },
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 const LAMP_MATERIAL = tunable<LampMaterial>('kit.lamp', {
   housing: '#636a6a',
   fadeMotion: { duration: 140, easing: [0, 0, 0.58, 1] },
-  grain: {
-    amount: 0,
-    size: 512,
-    mean: 0.536,
-    contrast: 0.0265,
-    softness: 0.35,
-    stretch: 1.14,
-    seed: 1,
-    speckle: { amount: 0, threshold: 0.588, scale: 1.9, offset: [173, 91] },
-  },
 });
 
 function readKitMaterials(): KitMaterials {
@@ -369,7 +243,6 @@ export {
 export type {
   BackdropMaterial,
   EdgeResponse,
-  Grain,
   KeyBayMaterial,
   KeyMaterial,
   KitMaterials,
@@ -384,6 +257,5 @@ export type {
   ScreenMaterial,
   ShadowResponse,
   SliderMaterial,
-  Speckle,
   SurfaceMaterial,
 };

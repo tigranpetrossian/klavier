@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
 import { createCanvasRenderer, type CanvasFrame } from './canvas-renderer';
 import type { CssBox, Rgb } from './kit-tokens';
-import { lightField, stageOf, surfaceColor } from './light-model';
+import { lightField, stageOf, surfaceColor, type LightField, type Point } from './light-model';
 import { LIGHT_RIG, type LightRigSettings } from './light-rig';
-import { packLights, type PaintOp, type Shape } from './paint-ops';
+import { packLights, type Paint, type PaintOp, type Shape } from './paint-ops';
+
+type Variant = { readonly paint: Paint; readonly expected: (field: LightField, point: Point) => Rgb };
 
 const PANEL: CssBox = { x: 0, y: 0, width: 342, height: 160 };
 const BOX: Shape = { ...PANEL, radii: [0, 0, 0, 0], rotation: 0 };
@@ -39,6 +41,16 @@ const LEVELS = 255;
 const FRAME_LIMIT = 600;
 
 test('the shader lights a panel the way surfaceColor does', async () => {
+  const variants = ALBEDOS.flatMap((albedo) =>
+    ROUGHNESS.map((roughness): Variant => ({
+      paint: { kind: 'lit', albedo: [...albedo, 1], roughness, dome: 0, height: 0, frame: BOX },
+      expected: (field, point) => surfaceColor(field, albedo, roughness, point),
+    }))
+  );
+  expect(await worstDifference(variants)).toBeLessThanOrEqual(1);
+});
+
+async function worstDifference(variants: readonly Variant[]): Promise<number> {
   const canvas = document.createElement('canvas');
   document.body.append(canvas);
   let frame: CanvasFrame = { ops: [], lights: new Float32Array(), moving: false };
@@ -58,41 +70,29 @@ test('the shader lights a panel the way surfaceColor does', async () => {
   for (const rig of RIGS) {
     const field = lightField(rig, stageOf(PANEL));
     if (field === null) throw new Error('unreadable rig');
-    for (const albedo of ALBEDOS) {
-      for (const roughness of ROUGHNESS) {
-        frame = { ops: [litOp(albedo, roughness)], lights: packLights(field), moving: false };
-        const before = painted;
-        created.renderer.invalidate();
-        for (let wait = 0; wait < FRAME_LIMIT && painted === before; wait++) await nextFrame();
-        for (const [x, y] of POINTS) {
-          const expected = surfaceColor(field, albedo, roughness, [x + 0.5, y + 0.5, 0]);
-          const actual = new Uint8Array(4);
-          gl.readPixels(x, PANEL.height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, actual);
-          for (const channel of [0, 1, 2])
-            worst = Math.max(worst, Math.abs(actual[channel] - expected[channel] * LEVELS));
-        }
+    for (const variant of variants) {
+      frame = { ops: [fillOp(variant.paint)], lights: packLights(field), moving: false };
+      const before = painted;
+      created.renderer.invalidate();
+      for (let wait = 0; wait < FRAME_LIMIT && painted === before; wait++) await nextFrame();
+      for (const [x, y] of POINTS) {
+        const expected = variant.expected(field, [x + 0.5, y + 0.5, 0]);
+        const actual = new Uint8Array(4);
+        gl.readPixels(x, PANEL.height - 1 - y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, actual);
+        for (const channel of [0, 1, 2])
+          worst = Math.max(worst, Math.abs(actual[channel] - expected[channel] * LEVELS));
       }
     }
   }
   created.renderer.dispose();
   canvas.remove();
-  expect(worst).toBeLessThanOrEqual(1);
-});
+  return worst;
+}
 
-function litOp(albedo: Rgb, roughness: number): PaintOp {
+function fillOp(paint: Paint): PaintOp {
   return {
     kind: 'body',
-    layers: [
-      {
-        kind: 'fill',
-        area: BOX,
-        paint: { kind: 'lit', albedo: [...albedo, 1], roughness, dome: 0, height: 0, frame: BOX },
-        mask: null,
-        blend: 'normal',
-        opacity: 1,
-        blur: 0,
-      },
-    ],
+    layers: [{ kind: 'fill', area: BOX, paint, mask: null, blend: 'normal', opacity: 1, blur: 0 }],
     clip: null,
     covered: null,
   };

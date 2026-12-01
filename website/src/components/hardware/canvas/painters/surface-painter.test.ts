@@ -10,10 +10,10 @@ const BOX: Shape = { x: 36, y: 36, width: 1368, height: 600, radii: [28, 28, 28,
 const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
 
 describe('paintSurface', () => {
-  it('casts the slab edge and drops away from the light', () => {
+  it('drops the slab shadows away from the light', () => {
     const [shadow] = paint(LIGHT_RIG);
     const offsets = shadow?.kind === 'shadow' ? shadow.layers.map((layer) => layer.offset) : [];
-    expect(offsets).toHaveLength(5);
+    expect(offsets).toHaveLength(3);
     for (const [x, y] of offsets) {
       expect(x).toBeGreaterThan(0);
       expect(y).toBeGreaterThan(0);
@@ -22,14 +22,17 @@ describe('paintSurface', () => {
 
   it('casts one contact shadow and a cast shadow per light', () => {
     const [shadow, body] = paint({ ...LIGHT_RIG, fill: { ...LIGHT_RIG.fill, enabled: true } });
-    expect(shadow?.kind === 'shadow' && shadow.layers).toHaveLength(2 + 1 + 2 * 2);
-    expect(body?.kind === 'body' && body.layers.length).toBe(1 + 1 + 4 * 2 + 1);
+    expect(shadow?.kind === 'shadow' && shadow.layers).toHaveLength(1 + 2 * 2);
+    expect(body?.kind === 'body' && body.layers.length).toBe(2);
   });
 
-  it('lights the panel top as one lit surface', () => {
+  it('paints the top as a flat lit face across the panel', () => {
     const [, body] = paint(LIGHT_RIG);
     const [top] = body?.kind === 'body' ? body.layers : [];
-    expect(top?.kind === 'fill' && top.paint.kind).toBe('lit');
+    const surfacePaint = top?.kind === 'fill' ? top.paint : null;
+    expect(surfacePaint?.kind).toBe('lit');
+    expect(surfacePaint?.kind === 'lit' && surfacePaint.frame).toEqual(BOX);
+    expect(surfacePaint?.kind === 'lit' && surfacePaint.dome).toBe(0);
   });
 });
 

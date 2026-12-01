@@ -1,15 +1,7 @@
 import { changedArea, snapToDeviceGrid, type PackedFrame } from './frame-diff';
-import { bakeGrainTile, downscaleGrainTile, TEXELS_PER_CSS_PX, type GrainTexels } from './grain-tile';
 import type { CssBox } from './kit-tokens';
-import { packOps, type GrainTile, type PaintOp } from './paint-ops';
-import {
-  createCanvasProgram,
-  drawOps,
-  GRAIN_RANGE,
-  linkStatus,
-  type CanvasProgram,
-  type GrainTextures,
-} from './canvas-shaders';
+import { packOps, type PaintOp } from './paint-ops';
+import { createCanvasProgram, drawOps, linkStatus, type CanvasProgram } from './canvas-shaders';
 
 type CanvasStatus = 'pending' | 'ready' | 'unavailable' | 'lost';
 
@@ -36,12 +28,8 @@ type CanvasRenderer = {
 
 type RendererResult = { ok: true; renderer: CanvasRenderer } | { ok: false; reason: 'no-webgl2' };
 
-type GpuState = { program: CanvasProgram | null; tiles: Map<string, WebGLTexture>; linked: boolean };
+type GpuState = { program: CanvasProgram | null; linked: boolean };
 
-type TileDensity = 'single' | 'double';
-
-const DOUBLE_DENSITY_MIN_SCALE = 1.5;
-const SPECKLE_SHIFT: Readonly<Record<TileDensity, number>> = { single: -0.0007, double: 0 };
 const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
   alpha: false,
   antialias: false,
@@ -54,7 +42,7 @@ const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
 function createCanvasRenderer(canvas: HTMLCanvasElement, options: CanvasRendererOptions): RendererResult {
   const gl = canvas.getContext('webgl2', { ...CONTEXT_ATTRIBUTES, alpha: options.transparent });
   if (gl === null) return { ok: false, reason: 'no-webgl2' };
-  const gpu: GpuState = { program: null, tiles: new Map(), linked: false };
+  const gpu: GpuState = { program: null, linked: false };
   let size: CanvasSize | null = null;
   let requested = false;
   let drawn: PackedFrame | null = null;
@@ -87,11 +75,7 @@ function createCanvasRenderer(canvas: HTMLCanvasElement, options: CanvasRenderer
     requested = false;
     const packed: PackedFrame = { ops: packOps(painted.ops), lights: painted.lights };
     const area = changedArea(drawn, packed);
-    if (area !== 'none') {
-      drawFrame(gl, program, size, area, packed, options.transparent, (tile, density) =>
-        tileTexture(gl, gpu, tile, density)
-      );
-    }
+    if (area !== 'none') drawFrame(gl, program, size, area, packed, options.transparent);
     drawn = packed;
     setStatus('ready');
     if (!painted.moving) return;
@@ -105,7 +89,6 @@ function createCanvasRenderer(canvas: HTMLCanvasElement, options: CanvasRenderer
     cancelAnimationFrame(frame);
     frame = 0;
     gpu.program = null;
-    gpu.tiles.clear();
     gpu.linked = false;
     setStatus('lost');
   };
@@ -169,11 +152,9 @@ function drawFrame(
   size: CanvasSize,
   area: CssBox | 'all',
   frame: PackedFrame,
-  transparent: boolean,
-  tiles: (tile: GrainTile, density: TileDensity) => WebGLTexture | null
+  transparent: boolean
 ): void {
   const scale = size.deviceWidth / Math.max(1, size.cssWidth);
-  const density: TileDensity = scale < DOUBLE_DENSITY_MIN_SCALE ? 'single' : 'double';
   const region = area === 'all' ? 'all' : snapToDeviceGrid(area, scale);
   const visible = region === 'all' ? frame.ops : frame.ops.filter((op) => intersects(op.bounds, region));
   gl.viewport(0, 0, size.deviceWidth, size.deviceHeight);
@@ -181,10 +162,7 @@ function drawFrame(
   else scissorTo(gl, region, scale, size.deviceHeight);
   gl.clearColor(0, 0, 0, transparent ? 0 : 1);
   gl.clear(gl.COLOR_BUFFER_BIT);
-  const target = { width: size.deviceWidth, height: size.deviceHeight, scale, speckleShift: SPECKLE_SHIFT[density] };
-  drawOps(gl, program, visible, frame.lights, target, (tile) =>
-    grainTextures(tiles(tile, density), tiles(tile, 'double'))
-  );
+  drawOps(gl, program, visible, frame.lights, { width: size.deviceWidth, height: size.deviceHeight, scale });
   gl.disable(gl.SCISSOR_TEST);
 }
 
@@ -197,44 +175,7 @@ function scissorTo(gl: WebGL2RenderingContext, snapped: CssBox, scale: number, d
   gl.scissor(left, deviceHeight - bottom, right - left, bottom - top);
 }
 
-function tileTexture(
-  gl: WebGL2RenderingContext,
-  gpu: GpuState,
-  tile: GrainTile,
-  density: TileDensity
-): WebGLTexture | null {
-  const key = `${tile.seed}|${tile.softness}|${tile.stretch}|${tile.size}|${density}`;
-  const cached = gpu.tiles.get(key);
-  if (cached !== undefined) return cached;
-  const texels = bakeTexels(tile, density);
-  const encoded = new Uint8Array(texels.values.length);
-  for (let index = 0; index < encoded.length; index++) {
-    encoded[index] = Math.round(Math.min(1, Math.max(0, texels.values[index] / GRAIN_RANGE + 0.5)) * 255);
-  }
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, texels.size, texels.size, 0, gl.RED, gl.UNSIGNED_BYTE, encoded);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gpu.tiles.set(key, texture);
-  return texture;
-}
-
-function grainTextures(grain: WebGLTexture | null, speckle: WebGLTexture | null): GrainTextures | null {
-  return grain === null || speckle === null ? null : { grain, speckle };
-}
-
-function bakeTexels(tile: GrainTile, density: TileDensity): GrainTexels {
-  const texels = bakeGrainTile(tile, TEXELS_PER_CSS_PX);
-  return density === 'double' ? texels : downscaleGrainTile(texels);
-}
-
 function releaseGpu(gl: WebGL2RenderingContext, gpu: GpuState): void {
-  for (const texture of gpu.tiles.values()) gl.deleteTexture(texture);
-  gpu.tiles.clear();
   if (gpu.program !== null) {
     gl.deleteProgram(gpu.program.program);
     gl.deleteBuffer(gpu.program.buffer);

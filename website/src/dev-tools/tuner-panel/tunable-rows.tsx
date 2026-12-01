@@ -1,12 +1,10 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { FALLBACK_MOTION, motionCodec } from './motion-codec';
 import {
-  grainRows,
   type ColorRowSpec,
   type ColorSource,
   type ConstantSource,
   type FieldSource,
-  type GrainRowSpec,
   type LightRowSpec,
   type MotionRowSpec,
   type NumberCell,
@@ -18,16 +16,7 @@ import {
   type SwitchRowSpec,
   type Unit,
 } from './panel-spec';
-import {
-  fieldControl,
-  isBoolean,
-  isNumber,
-  isRecord,
-  isString,
-  NO_RECORD,
-  valueAt,
-  withDefaultsAt,
-} from './record-fields';
+import { fieldControl, isBoolean, isNumber, isRecord, isString, NO_RECORD, withDefaultsAt } from './record-fields';
 import type { AnimationType } from '@/lib/tuner/animation';
 import { useProperty, useTunable, type PropertyCodec, type ValueControl } from '@/lib/tuner/react';
 import {
@@ -36,9 +25,7 @@ import {
   CSS_COLOR,
   cssNumber,
   LightAngle,
-  NoiseIcon,
   NumberField,
-  PanelPopover,
   ResetButton,
   Row,
   SliderField,
@@ -54,8 +41,6 @@ const NUMBER_CODECS: Record<Unit, PropertyCodec<number>> = {
 };
 const HALF_TURN = 180;
 const EASING_ONLY: readonly AnimationType[] = ['easing'];
-const SUMMARY_DECIMALS = 3;
-const GRAIN_POPOVER: CSSProperties = { width: 280 };
 const FIRST_LINE_LABEL: CSSProperties = { alignSelf: 'start', lineHeight: 'var(--space-6)' };
 const DIRECTION_LAYOUT: CSSProperties = { display: 'flex', gap: 'var(--space-2)' };
 const DIRECTION_INPUTS: CSSProperties = { display: 'flex', flex: 1, flexDirection: 'column', gap: 'var(--space-2)' };
@@ -72,8 +57,6 @@ export function TunableRow({ row }: { row: RowSpec }) {
       return <SwitchRow row={row} />;
     case 'light':
       return <LightRow row={row} />;
-    case 'grain':
-      return <GrainRow row={row} />;
     case 'motion':
       return <MotionRow row={row} />;
   }
@@ -214,38 +197,6 @@ function LightRow({ row }: { row: LightRowSpec }) {
   );
 }
 
-function GrainRow({ row }: { row: GrainRowSpec }) {
-  const record = useTunable(row.source.id, isRecord, NO_RECORD);
-  const grain = valueAt(record.value, row.source.path);
-  return (
-    <Row.Root>
-      <Row.Field span={2}>
-        <PanelPopover.Root>
-          <PanelPopover.Toggle
-            icon={<NoiseIcon size="6" />}
-            label={row.label}
-            summary={grainSummary(grain)}
-            disabled={record.disabled}
-          />
-          <PanelPopover.Popup style={GRAIN_POPOVER}>
-            <PanelPopover.Header>
-              <PanelPopover.Title>{row.label}</PanelPopover.Title>
-              <PanelPopover.Controls>
-                <PanelPopover.Close />
-              </PanelPopover.Controls>
-            </PanelPopover.Header>
-            <PanelPopover.Body>
-              {grainRows(row.source).map((grainRow) => (
-                <TunableRow key={rowKey(grainRow)} row={grainRow} />
-              ))}
-            </PanelPopover.Body>
-          </PanelPopover.Popup>
-        </PanelPopover.Root>
-      </Row.Field>
-    </Row.Root>
-  );
-}
-
 function MotionRow({ row }: { row: MotionRowSpec }) {
   const control = useTunable(row.source.id, motionCodec(row.source.path), FALLBACK_MOTION);
   return (
@@ -311,17 +262,6 @@ type FieldValueProps<T> = {
 function FieldValue<T>({ source, check, fallback, children }: FieldValueProps<T>) {
   const record = useTunable(source.id, isRecord, NO_RECORD);
   return children(fieldControl(record, source.path, check, fallback));
-}
-
-function grainSummary(grain: unknown): string {
-  const amount = valueAt(grain, ['amount']);
-  const size = valueAt(grain, ['size']);
-  if (!isNumber(amount) || !isNumber(size)) return '';
-  return `${roundForSummary(amount)}, size ${roundForSummary(size)}`;
-}
-
-function roundForSummary(value: number): number {
-  return Number(value.toFixed(SUMMARY_DECIMALS));
 }
 
 function sourceKey(source: NumberSource | ColorSource): string {

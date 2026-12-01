@@ -58,25 +58,7 @@ type FillLayer = {
 
 type InsetLayer = { readonly kind: 'inset'; readonly area: Shape; readonly shadow: ShadowLayer };
 
-type GrainTile = { readonly seed: number; readonly softness: number; readonly stretch: number; readonly size: number };
-
-type GrainLayer = {
-  readonly kind: 'grain';
-  readonly area: Shape;
-  readonly tile: GrainTile;
-  readonly origin: Vector;
-  readonly amount: number;
-  readonly mean: number;
-  readonly contrast: number;
-  readonly speckle: {
-    readonly amount: number;
-    readonly threshold: number;
-    readonly scale: number;
-    readonly offset: Vector;
-  };
-};
-
-type BodyLayer = FillLayer | InsetLayer | GrainLayer;
+type BodyLayer = FillLayer | InsetLayer;
 
 type StrokeGlow = { readonly blur: number; readonly color: Rgba };
 
@@ -112,10 +94,10 @@ type StrokeOp = {
 
 type PaintOp = ShadowOp | BodyOp | StrokeOp;
 
-type PackedOp = { readonly data: Float32Array; readonly bounds: CssBox; readonly tile: GrainTile | null };
+type PackedOp = { readonly data: Float32Array; readonly bounds: CssBox };
 
 const OP_KINDS: Record<PaintOp['kind'], number> = { shadow: 1, body: 2, stroke: 3 };
-const LAYER_KINDS: Record<BodyLayer['kind'], number> = { fill: 1, inset: 2, grain: 3 };
+const LAYER_KINDS: Record<BodyLayer['kind'], number> = { fill: 1, inset: 2 };
 const PAINT_KINDS: Record<Paint['kind'], number> = { solid: 0, linear: 1, radial: 2, conic: 3, lit: 4 };
 const BLEND_MODES: Record<Blend, number> = { normal: 0, overlay: 1, screen: 2 };
 const MAX_OP_VECTORS = 512;
@@ -148,12 +130,12 @@ function packOp(painted: PaintOp, writer: VectorWriter): PackedOp | null {
   writer.push(OP_KINDS[op.kind], 0, 0, 0);
   writeOptionalShape(writer, op.clip);
   writeOptionalShape(writer, op.kind === 'stroke' ? null : op.covered);
-  const tile = writeOp(writer, op);
+  writeOp(writer, op);
   if (writer.length - start > MAX_OP_VECTORS) {
     writer.rewind(start);
     return null;
   }
-  return { data: writer.since(start), bounds: clipBounds(opBounds(op), op.clip), tile };
+  return { data: writer.since(start), bounds: clipBounds(opBounds(op), op.clip) };
 }
 
 function packLights(field: LightField): Float32Array {
@@ -178,16 +160,17 @@ function opBounds(op: PaintOp): CssBox {
   return { x: op.center[0] - reach, y: op.center[1] - reach, width: reach * 2, height: reach * 2 };
 }
 
-function writeOp(writer: VectorWriter, op: PaintOp): GrainTile | null {
+function writeOp(writer: VectorWriter, op: PaintOp): void {
   switch (op.kind) {
     case 'shadow':
       writer.push(op.layers.length, op.clipOut ? 1 : 0, 0, 0);
       writeShape(writer, op.shape);
       for (const layer of op.layers) writeShadow(writer, layer);
-      return null;
+      return;
     case 'body':
       writer.push(op.layers.length, 0, 0, 0);
-      return op.layers.reduce<GrainTile | null>((tile, layer) => writeLayer(writer, layer) ?? tile, null);
+      for (const layer of op.layers) writeLayer(writer, layer);
+      return;
     case 'stroke':
       writer.push(op.glows.length, op.dots?.count ?? 0, op.dots?.step ?? 0, 0);
       writer.push(op.center[0], op.center[1], op.radius, op.width);
@@ -197,11 +180,11 @@ function writeOp(writer: VectorWriter, op: PaintOp): GrainTile | null {
         writer.push(glow.blur, 0, 0, 0);
         writer.push(...premultiplied(glow.color));
       }
-      return null;
+      return;
   }
 }
 
-function writeLayer(writer: VectorWriter, layer: BodyLayer): GrainTile | null {
+function writeLayer(writer: VectorWriter, layer: BodyLayer): void {
   writer.push(LAYER_KINDS[layer.kind], 0, 0, 0);
   writeShape(writer, layer.area);
   switch (layer.kind) {
@@ -209,15 +192,10 @@ function writeLayer(writer: VectorWriter, layer: BodyLayer): GrainTile | null {
       writer.push(BLEND_MODES[layer.blend], layer.opacity, layer.blur, layer.mask === null ? 0 : 1);
       writePaint(writer, layer.paint);
       if (layer.mask !== null) writePaint(writer, layer.mask);
-      return null;
+      return;
     case 'inset':
       writeShadow(writer, layer.shadow);
-      return null;
-    case 'grain':
-      writer.push(layer.origin[0], layer.origin[1], layer.tile.size, layer.amount);
-      writer.push(layer.mean, layer.contrast, layer.speckle.amount, layer.speckle.threshold);
-      writer.push(layer.speckle.scale, layer.speckle.offset[0], layer.speckle.offset[1], 0);
-      return layer.tile;
+      return;
   }
 }
 
@@ -395,8 +373,6 @@ export type {
   BodyOp,
   FillLayer,
   GradientStop,
-  GrainLayer,
-  GrainTile,
   InsetLayer,
   PackedOp,
   Paint,

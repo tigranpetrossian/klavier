@@ -1,5 +1,5 @@
 import type { CssBox } from './kit-tokens';
-import type { GrainTile, PackedOp } from './paint-ops';
+import type { PackedOp } from './paint-ops';
 
 type FrameArea = CssBox | 'all' | 'none';
 
@@ -40,7 +40,7 @@ function changedBetween(previous: readonly PackedOp[], next: readonly PackedOp[]
 }
 
 function sameOp(first: PackedOp, second: PackedOp): boolean {
-  return sameBox(first.bounds, second.bounds) && sameTile(first.tile, second.tile) && sameData(first.data, second.data);
+  return sameBox(first.bounds, second.bounds) && sameData(first.data, second.data);
 }
 
 function sameData(first: Float32Array, second: Float32Array): boolean {
@@ -53,16 +53,6 @@ function sameData(first: Float32Array, second: Float32Array): boolean {
 
 function sameBox(first: CssBox, second: CssBox): boolean {
   return first.x === second.x && first.y === second.y && first.width === second.width && first.height === second.height;
-}
-
-function sameTile(first: GrainTile | null, second: GrainTile | null): boolean {
-  if (first === null || second === null) return first === second;
-  return (
-    first.seed === second.seed &&
-    first.softness === second.softness &&
-    first.stretch === second.stretch &&
-    first.size === second.size
-  );
 }
 
 function unionBox(first: CssBox, second: CssBox): CssBox {

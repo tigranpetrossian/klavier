@@ -183,7 +183,8 @@ function layerColors(layer: BodyLayer): readonly Rgba[] {
   if (layer.kind !== 'fill') return [];
   const { paint: fillPaint } = layer;
   if (fillPaint.kind === 'solid') return [fillPaint.color];
-  return fillPaint.kind === 'lit' ? [] : fillPaint.stops.map((stop) => stop.color);
+  if (fillPaint.kind === 'lit') return [];
+  return fillPaint.stops.map((stop) => stop.color);
 }
 
 function field(parts: readonly MeasuredPart[], settings: LightRigSettings): LightField {

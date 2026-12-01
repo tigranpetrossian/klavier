@@ -29,17 +29,9 @@ describe('paintBackdrop', () => {
     expect(center[1]).toBeCloseTo(900 * (0.5 + key.toward[1] * 0.55), 9);
   });
 
-  it('adds a glow per light and leaves grain out when its amount is zero', () => {
+  it('adds a glow per light', () => {
     const lit = paint({ ...LIGHT_RIG, fill: { ...LIGHT_RIG.fill, enabled: true } });
-    const [body] = paintBackdrop(
-      BOX,
-      field(LIGHT_RIG),
-      { ...BACKDROP_MATERIAL, grain: { ...BACKDROP_MATERIAL.grain, amount: 0 } },
-      TOKENS,
-      PANEL
-    );
     expect(lit[0]?.kind === 'body' && lit[0].layers.filter((layer) => layer.kind === 'fill')).toHaveLength(3);
-    expect(body?.kind === 'body' && body.layers.some((layer) => layer.kind === 'grain')).toBe(false);
   });
 
   it('leaves the page under the panel to the panel', () => {

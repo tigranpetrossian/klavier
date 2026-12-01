@@ -5,7 +5,6 @@ import {
   constant,
   field,
   fine,
-  grain,
   lightDirection,
   motion,
   pair,
@@ -108,11 +107,7 @@ const SCENE: TargetSpec = {
       sections: [
         {
           title: 'Backdrop',
-          rows: [
-            color('Color', colorProperty('--page-color')),
-            slider('Glow', field(BACKDROP, 'glow'), fine(0.4)),
-            grain(BACKDROP),
-          ],
+          rows: [color('Color', colorProperty('--page-color')), slider('Glow', field(BACKDROP, 'glow'), fine(0.4))],
         },
         {
           title: 'Layout',
@@ -130,26 +125,29 @@ const SURFACE_TARGET: TargetSpec = {
   id: 'surface',
   label: 'Surface',
   selector: '.hw-Surface',
-  sections: [
+  pages: [
     {
       title: 'Material',
-      rows: [
-        color('Color', field(SURFACE, 'color')),
-        color('Edge', field(SURFACE, 'edge')),
-        slider('Roughness', field(SURFACE, 'roughness'), fine(1)),
-        slider('Vignette', field(SURFACE, 'vignette'), fine(STRENGTH_MAX)),
-        grain(SURFACE),
+      sections: [
+        {
+          title: 'Finish',
+          rows: [
+            color('Color', field(SURFACE, 'color')),
+            slider('Roughness', field(SURFACE, 'roughness'), fine(1)),
+            slider('Vignette', field(SURFACE, 'vignette'), fine(STRENGTH_MAX)),
+          ],
+        },
       ],
     },
     {
       title: 'Shape',
-      rows: [
-        pair(pxCell('Radius', '--surface-radius', 0, 64), pxCell('Padding', '--surface-padding', 12, 64)),
-        slider('Thickness', field(SURFACE, 'thickness'), { min: 0, max: 12, step: 0.5 }),
-        slider('Chamfer', field(SURFACE, 'chamfer'), fine(STRENGTH_MAX)),
+      sections: [
+        {
+          rows: [pair(pxCell('Radius', '--surface-radius', 0, 64), pxCell('Padding', '--surface-padding', 12, 64))],
+        },
+        shadowSection(SURFACE, fine(STRENGTH_MAX)),
       ],
     },
-    shadowSection(SURFACE, fine(STRENGTH_MAX)),
   ],
 };
 
