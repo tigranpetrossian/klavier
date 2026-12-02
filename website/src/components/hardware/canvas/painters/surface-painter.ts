@@ -35,9 +35,11 @@ function surfacePaint(box: Shape, material: SurfaceMaterial): Paint {
     kind: 'lit',
     albedo: [...rgbOf(material.color), 1],
     roughness: material.roughness,
+    metal: material.metal,
     dome: 0,
     height: 0,
     frame: box,
+    texture: { grain: material.grain, mottle: material.mottle },
   };
 }
 

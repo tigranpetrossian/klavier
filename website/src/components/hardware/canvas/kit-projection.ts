@@ -1,5 +1,14 @@
 import { parseColor, type CssBox, type Rgb } from './kit-tokens';
-import { lightField, lightsAt, stageOf, surfaceColor, towardLight, type LightField, type Point } from './light-model';
+import {
+  lightField,
+  lightsAt,
+  stageOf,
+  surfaceColor,
+  towardLight,
+  type LightField,
+  type Point,
+  type SurfaceFinish,
+} from './light-model';
 import { LIGHT_RIG, type LightRigSettings } from './light-rig';
 import { readKitMaterials, type KitMaterials } from './materials';
 
@@ -22,7 +31,7 @@ const PANEL_CENTER: Point = [0, 0, 0];
 function projectKit({ rig, materials }: KitSettings): KitProjection {
   const field = lightField(rig, stageOf(UNIT_PANEL));
   const main = field === null ? null : lightsAt(field, PANEL_CENTER)[0];
-  const lit = (color: string, roughness: number) => litColor(field, color, roughness);
+  const lit = (color: string, roughness: number, metal = 0) => litColor(field, color, { roughness, metal });
   const glint = main === null ? rig.key.color : hex(main.color);
   return {
     ...projectShade(main?.angle ?? rig.key.angle),
@@ -32,7 +41,7 @@ function projectKit({ rig, materials }: KitSettings): KitProjection {
     '--lamp-core': `color-mix(in oklab, ${rig.lamp.color} ${LAMP_CORE_SHARE}, white)`,
     '--knob-hole': String(materials.knob.holeSize),
     '--flat-edge': rig.shadow.color,
-    '--flat-surface': lit(materials.surface.color, materials.surface.roughness),
+    '--flat-surface': lit(materials.surface.color, materials.surface.roughness, materials.surface.metal),
     '--flat-recess': materials.recess.floor,
     '--flat-key': lit(materials.key.cap, materials.key.roughness),
     '--flat-knob': lit(materials.knob.cap, materials.knob.roughness),
@@ -53,10 +62,10 @@ function readKitSettings(): KitSettings {
   return { rig: LIGHT_RIG, materials: readKitMaterials() };
 }
 
-function litColor(field: LightField | null, color: string, roughness: number): string {
+function litColor(field: LightField | null, color: string, finish: SurfaceFinish): string {
   const albedo = parseColor(color);
   if (field === null || albedo === null) return color;
-  return hex(surfaceColor(field, [albedo[0], albedo[1], albedo[2]], roughness, PANEL_CENTER));
+  return hex(surfaceColor(field, [albedo[0], albedo[1], albedo[2]], finish, PANEL_CENTER));
 }
 
 function hex(color: Rgb): string {

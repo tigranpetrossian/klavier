@@ -11,6 +11,7 @@ import {
   type LightField,
   type LocalLight,
   type Point,
+  type SurfaceFinish,
 } from './light-model';
 import { LIGHT_RIG, type Light, type LightRigSettings } from './light-rig';
 import { SURFACE_MATERIAL } from './materials';
@@ -22,7 +23,8 @@ const LEFT: Point = [240, 290, 0];
 const RIGHT: Point = [1040, 290, 0];
 const GREY: Rgb = [0.5, 0.5, 0.5];
 const FAINT_GREY: Rgb = [0.05, 0.05, 0.05];
-const GREY_ROUGHNESS = 0.5;
+const GREY_FINISH: SurfaceFinish = { roughness: 0.5, metal: 0 };
+const MATTE: SurfaceFinish = { roughness: 1, metal: 0 };
 const CLOSE: Light = { ...LIGHT_RIG.key, angle: 0, elevation: 85, distance: 2, falloff: 0 };
 const AUTHORED_RIG: LightRigSettings = {
   ...LIGHT_RIG,
@@ -241,7 +243,7 @@ describe('surfaceColor', () => {
     expect(levels[1]).toBeGreaterThan(levels[0]);
     expect(levels[2]).toBeGreaterThan(levels[1]);
     expect(levels[2]).toBeLessThan(1);
-    const [red, green, blue] = surfaceColor(field({ ...LIGHT_RIG, exposure: 2 }), [0.9, 0.45, 0.15], 1, CENTER);
+    const [red, green, blue] = surfaceColor(field({ ...LIGHT_RIG, exposure: 2 }), [0.9, 0.45, 0.15], MATTE, CENTER);
     expect(red).toBeGreaterThan(green);
     expect(green).toBeGreaterThan(blue);
   });
@@ -261,9 +263,25 @@ describe('surfaceColor', () => {
     expect(peak(40)).toBeLessThan(peak(10));
   });
 
+  it('keeps the panel centre as bright however metallic the finish', () => {
+    const centre = (metal: number) => surfaceColor(field(LIGHT_RIG), GREY, { roughness: 0.45, metal }, CENTER);
+    for (const metal of [0.25, 0.5, 1]) {
+      expect(centre(metal)).toEqual(centre(0).map((value) => expect.closeTo(value, 9)));
+    }
+  });
+
+  it('pools a metal sheen on the side of the panel toward the light', () => {
+    const scene = field({ ...LIGHT_RIG, key: { ...LIGHT_RIG.key, angle: -90 } });
+    const sheen = (point: Point) =>
+      luminanceOf(surfaceColor(scene, GREY, { roughness: 0.45, metal: 1 }, point)) /
+      luminanceOf(surfaceColor(scene, GREY, { roughness: 0.45, metal: 0 }, point));
+    expect(sheen(LEFT)).toBeGreaterThan(1);
+    expect(sheen(RIGHT)).toBeLessThan(1);
+  });
+
   it('softens the highlight on a rougher finish', () => {
     const scene = field({ ...LIGHT_RIG, key: { ...LIGHT_RIG.key, elevation: 90 } });
-    const peak = (roughness: number) => surfaceColor(scene, GREY, roughness, CENTER)[1];
+    const peak = (roughness: number) => surfaceColor(scene, GREY, { roughness, metal: 0 }, CENTER)[1];
     expect(peak(0.5)).toBeLessThan(peak(0.3));
     expect(peak(1)).toBeLessThan(peak(0.5));
   });
@@ -335,12 +353,12 @@ function field(settings: LightRigSettings, stage = stageOf(PANEL)): LightField {
 }
 
 function surface(scene: LightField, point: Point): Rgb {
-  return surfaceColor(scene, GREY, GREY_ROUGHNESS, point);
+  return surfaceColor(scene, GREY, GREY_FINISH, point);
 }
 
 function flatLuminance(scene: LightField): number {
   const albedo = luminanceOf(FAINT_GREY);
-  return luminanceOf(surfaceColor(scene, FAINT_GREY, 1, CENTER)) / albedo;
+  return luminanceOf(surfaceColor(scene, FAINT_GREY, MATTE, CENTER)) / albedo;
 }
 
 function luminanceOf(color: Rgb): number {
@@ -351,7 +369,7 @@ function luminanceOf(color: Rgb): number {
 function panelColor(scene: LightField, point: Point): Rgb {
   const albedo = parseColor(SURFACE_MATERIAL.color);
   if (albedo === null) throw new Error('unreadable surface color');
-  return surfaceColor(scene, [albedo[0], albedo[1], albedo[2]], SURFACE_MATERIAL.roughness, point);
+  return surfaceColor(scene, [albedo[0], albedo[1], albedo[2]], SURFACE_MATERIAL, point);
 }
 
 function brightest(scene: LightField): number {

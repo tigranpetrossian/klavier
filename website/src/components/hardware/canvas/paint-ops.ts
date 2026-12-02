@@ -12,6 +12,12 @@ type ShadowLayer = {
 
 type GradientStop = { readonly at: number; readonly color: Rgba };
 
+type Grain = { readonly size: number; readonly relief: number; readonly tone: number };
+
+type Mottle = { readonly size: number; readonly amount: number };
+
+type Texture = { readonly grain: Grain; readonly mottle: Mottle };
+
 type Paint =
   | { readonly kind: 'solid'; readonly color: Rgba }
   | {
@@ -39,9 +45,11 @@ type Paint =
       readonly kind: 'lit';
       readonly albedo: Rgba;
       readonly roughness: number;
+      readonly metal: number;
       readonly dome: number;
       readonly height: number;
       readonly frame: CssBox;
+      readonly texture: Texture | null;
     };
 
 type Blend = 'normal' | 'overlay' | 'screen';
@@ -114,6 +122,7 @@ const VISIBLE_ALPHA = 0.5 / 255;
 const HALF_PLANE_PEAK = 0.5;
 const NO_SHAPE = 0;
 const WITH_SHAPE = 1;
+const UNTEXTURED: Texture = { grain: { size: 0, relief: 0, tone: 0 }, mottle: { size: 0, amount: 0 } };
 
 function packOps(ops: readonly PaintOp[]): PackedOp[] {
   const writer = vectorWriter(FRAME_VECTORS);
@@ -209,8 +218,9 @@ function writePaint(writer: VectorWriter, paint: Paint): void {
     const { albedo, frame } = paint;
     writer.push(PAINT_KINDS.lit, 0, 0, 0);
     writer.push(...linearRgb([albedo[0], albedo[1], albedo[2]]), Math.min(1, Math.max(0, albedo[3])));
-    writer.push(paint.roughness, paint.dome, paint.height, 0);
+    writer.push(paint.roughness, paint.dome, paint.height, paint.metal);
     writer.push(frame.x + frame.width / 2, frame.y + frame.height / 2, frame.width / 2, frame.height / 2);
+    writeTexture(writer, paint.texture ?? UNTEXTURED);
     return;
   }
   const stops = paint.stops.slice(0, MAX_STOPS);
@@ -230,6 +240,11 @@ function writePaint(writer: VectorWriter, paint: Paint): void {
     writer.push(stop.at, 0, 0, 0);
     writer.push(...premultiplied(stop.color));
   }
+}
+
+function writeTexture(writer: VectorWriter, { grain, mottle }: Texture): void {
+  writer.push(Math.max(0, grain.size), grain.relief, grain.tone, 0);
+  writer.push(Math.max(0, mottle.size), mottle.amount, 0, 0);
 }
 
 function writeShape(writer: VectorWriter, shape: Shape): void {
@@ -373,7 +388,9 @@ export type {
   BodyOp,
   FillLayer,
   GradientStop,
+  Grain,
   InsetLayer,
+  Mottle,
   PackedOp,
   Paint,
   PaintOp,
@@ -382,4 +399,5 @@ export type {
   Shape,
   StrokeGlow,
   StrokeOp,
+  Texture,
 };

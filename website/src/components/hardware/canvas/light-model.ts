@@ -46,7 +46,9 @@ type LocalLight = {
 
 type LocalLights = readonly [main: LocalLight, ...rest: LocalLight[]];
 
-type Shading = { readonly irradiance: Rgb; readonly specular: Rgb };
+type Shading = { readonly direct: Rgb; readonly sheen: Rgb; readonly specular: Rgb };
+
+type SurfaceFinish = { readonly roughness: number; readonly metal: number };
 
 type Lobe = { readonly share: number; readonly grazing: number };
 
@@ -75,6 +77,8 @@ const HALF_TURN_DEGREES = 180;
 const OVERHEAD = 1e-9;
 const WHITE: Rgb = [1, 1, 1];
 const DARK: Rgb = [0, 0, 0];
+const STRAIGHT_UP: Point = [0, 0, 1];
+const SMALLEST_LOBE = 1e-6;
 const REFERENCE_SPREAD = spreadOf(AUTHORED_LIGHT.size, AUTHORED_LIGHT.elevation);
 
 function stageOf(panel: CssBox): Stage {
@@ -116,16 +120,15 @@ function lightsAt(field: LightField, anchor: Point): LocalLights {
   return [local(main, reaches[0]), ...rest.map((light, index) => local(light, reaches[index + 1]))];
 }
 
-function surfaceColor(field: LightField, albedo: Rgb, roughness: number, point: Point): Rgb {
-  const { irradiance, specular } = shadingAt(field, roughness, point);
-  const [red, green, blue] = linearRgb(albedo);
-  return encodeSrgb(
-    shoulder([
-      red * irradiance[0] + field.highlights * specular[0],
-      green * irradiance[1] + field.highlights * specular[1],
-      blue * irradiance[2] + field.highlights * specular[2],
-    ])
-  );
+function surfaceColor(field: LightField, albedo: Rgb, finish: SurfaceFinish, point: Point): Rgb {
+  const base = linearRgb(albedo);
+  const metal = clampUnit(finish.metal);
+  const { direct, sheen, specular } = shadingAt(field, finish.roughness, point);
+  const ambient = field.ambient.radiance;
+  const channel = (index: 0 | 1 | 2) =>
+    base[index] * (ambient[index] + (1 - metal) * direct[index] + metal * sheen[index]) +
+    field.highlights * specular[index];
+  return encodeSrgb(shoulder([channel(0), channel(1), channel(2)]));
 }
 
 function shoulder(color: Rgb): Rgb {
@@ -149,23 +152,29 @@ function shadingAt(field: LightField, roughness: number, point: Point): Shading 
       const toward = unit(reach.offset);
       const facing = Math.max(0, toward[2]);
       const incoming = scaled(light.radiance, attenuation(light, reach.distance) * facing);
-      const alpha = lobeWidth(roughness, light.width, reach.distance);
+      const lobe = microfacetLobe(toward, view, lobeWidth(roughness, light.width, reach.distance));
       return {
-        irradiance: added(total.irradiance, incoming),
-        specular: added(total.specular, scaled(incoming, specularShare(toward, view, alpha))),
+        direct: added(total.direct, incoming),
+        sheen: added(total.sheen, scaled(incoming, lobe.share / centreLobe(field, light, roughness))),
+        specular: added(total.specular, scaled(incoming, lobe.share * fresnel(lobe.grazing))),
       };
     },
-    { irradiance: field.ambient.radiance, specular: DARK }
+    { direct: DARK, sheen: DARK, specular: DARK }
   );
+}
+
+function centreLobe(field: LightField, light: FieldLight, roughness: number): number {
+  const reach = reachOf(light, [field.eye[0], field.eye[1], 0]);
+  const alpha = lobeWidth(roughness, light.width, reach.distance);
+  return Math.max(SMALLEST_LOBE, microfacetLobe(unit(reach.offset), STRAIGHT_UP, alpha).share);
 }
 
 function lobeWidth(roughness: number, width: number, distance: number): number {
   return clamp(roughness * roughness + (SOURCE_WIDENING * width) / distance, ROUGHNESS_FLOOR, 1);
 }
 
-function specularShare(toward: Point, view: Point, alpha: number): number {
-  const lobe = microfacetLobe(toward, view, alpha);
-  return lobe.share * (REFLECTANCE + (1 - REFLECTANCE) * lobe.grazing);
+function fresnel(grazing: number): number {
+  return REFLECTANCE + (1 - REFLECTANCE) * grazing;
 }
 
 function microfacetLobe(toward: Point, view: Point, alpha: number): Lobe {
@@ -394,5 +403,6 @@ export type {
   Point,
   ShadowField,
   Stage,
+  SurfaceFinish,
   Vector,
 };

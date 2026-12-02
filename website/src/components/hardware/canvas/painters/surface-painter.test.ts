@@ -34,6 +34,14 @@ describe('paintSurface', () => {
     expect(surfacePaint?.kind === 'lit' && surfacePaint.frame).toEqual(BOX);
     expect(surfacePaint?.kind === 'lit' && surfacePaint.dome).toBe(0);
   });
+
+  it('gives the top the metal, grain and mottle of the material', () => {
+    const [, body] = paint(LIGHT_RIG);
+    const [top] = body?.kind === 'body' ? body.layers : [];
+    const surfacePaint = top?.kind === 'fill' && top.paint.kind === 'lit' ? top.paint : null;
+    expect(surfacePaint?.metal).toBe(SURFACE_MATERIAL.metal);
+    expect(surfacePaint?.texture).toEqual({ grain: SURFACE_MATERIAL.grain, mottle: SURFACE_MATERIAL.mottle });
+  });
 });
 
 function paint(settings: LightRigSettings) {

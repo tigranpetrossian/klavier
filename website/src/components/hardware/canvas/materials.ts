@@ -1,3 +1,4 @@
+import type { Grain, Mottle } from './paint-ops';
 import type { Tween } from './part-motion';
 import { tunable, type Color } from '@/lib/tuner/tunable';
 
@@ -12,6 +13,9 @@ type BackdropMaterial = { glow: number };
 type SurfaceMaterial = {
   color: Color;
   roughness: number;
+  metal: number;
+  grain: Grain;
+  mottle: Mottle;
   vignette: number;
   shadow: ShadowResponse;
 };
@@ -115,7 +119,10 @@ const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', { glow: 0.09
 
 const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   color: '#81847b',
-  roughness: 0.45,
+  roughness: 0.55,
+  metal: 0.3,
+  grain: { size: 0.55, relief: 0.023, tone: 0.07 },
+  mottle: { size: 160, amount: 0.015 },
   vignette: 1,
   shadow: { strength: 1, penumbra: 1, reach: 1, contact: 1 },
 });

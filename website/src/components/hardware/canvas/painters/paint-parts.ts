@@ -184,7 +184,7 @@ function recessOf(scene: CanvasScene, response: RecessResponse, box: CssBox): Re
 function panelColorAt(scene: CanvasScene, box: CssBox): Rgb {
   const anchor: Point = [box.x + box.width / 2, box.y + box.height / 2, 0];
   const { surface } = scene.materials;
-  return surfaceColor(scene.light, rgbOf(surface.color), surface.roughness, anchor);
+  return surfaceColor(scene.light, rgbOf(surface.color), surface, anchor);
 }
 
 export { motionGoal, paintParts, panelOf, stageOfParts };

@@ -79,7 +79,16 @@ function conic(center: Vector, from: number, list: readonly GradientStop[], repe
 }
 
 function lit(albedo: Rgb, finish: Finish, frame: CssBox): Paint {
-  return { kind: 'lit', albedo: opaque(albedo), roughness: finish.roughness, dome: finish.dome, height: 0, frame };
+  return {
+    kind: 'lit',
+    albedo: opaque(albedo),
+    roughness: finish.roughness,
+    metal: 0,
+    dome: finish.dome,
+    height: 0,
+    frame,
+    texture: null,
+  };
 }
 
 function inset(area: Shape, layer: ShadowLayer): BodyLayer {

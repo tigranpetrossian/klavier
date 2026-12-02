@@ -47,6 +47,10 @@ const LIGHT_SIZE: NumberFormat = { min: 2, max: 90, step: 0.1, suffix: '°', cur
 const DISTANCE: NumberFormat = { ...times(50, 2), step: 0.1, curve: 'log' };
 const SHADOW_DEPTH: NumberFormat = { ...times(4, 0.25), curve: 'log' };
 const BEVEL: NumberFormat = { min: 0, max: 8, step: 0.25 };
+const GRAIN_SIZE: NumberFormat = { ...px(0.25, 4, 0.05), curve: 'log' };
+const GRAIN_RELIEF: NumberFormat = { min: 0, max: 0.15, step: 0.001 };
+const TEXTURE_TONE: NumberFormat = { min: 0, max: 0.3, step: 0.005 };
+const MOTTLE_SIZE: NumberFormat = { ...px(20, 640, 5), curve: 'log' };
 
 const SCENE: TargetSpec = {
   id: 'scene',
@@ -134,7 +138,23 @@ const SURFACE_TARGET: TargetSpec = {
           rows: [
             color('Color', field(SURFACE, 'color')),
             slider('Roughness', field(SURFACE, 'roughness'), fine(1)),
+            slider('Metal', field(SURFACE, 'metal'), percent(1)),
             slider('Vignette', field(SURFACE, 'vignette'), fine(STRENGTH_MAX)),
+          ],
+        },
+        {
+          title: 'Grain',
+          rows: [
+            slider('Size', field(SURFACE, 'grain.size'), GRAIN_SIZE),
+            slider('Relief', field(SURFACE, 'grain.relief'), GRAIN_RELIEF),
+            slider('Tone', field(SURFACE, 'grain.tone'), TEXTURE_TONE),
+          ],
+        },
+        {
+          title: 'Mottle',
+          rows: [
+            slider('Size', field(SURFACE, 'mottle.size'), MOTTLE_SIZE),
+            slider('Amount', field(SURFACE, 'mottle.amount'), TEXTURE_TONE),
           ],
         },
       ],

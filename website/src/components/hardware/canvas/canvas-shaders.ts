@@ -37,6 +37,18 @@ const VECTOR_BYTES = 16;
 const OP_BLOCK_BYTES = MAX_OP_VECTORS * VECTOR_BYTES;
 const QUAD_VERTICES = 4;
 const DISK_UNIT = 0;
+const SIMPLEX_SKEW = (Math.sqrt(3) - 1) / 2;
+const SIMPLEX_UNSKEW = (3 - Math.sqrt(3)) / 6;
+const NOISE_HEIGHT_SPREAD = 0.00543;
+const NOISE_SLOPE_SPREAD = 0.026;
+const OCTAVE_TURN = 0.6435;
+const GRAIN_COARSE_SCALE = 2.3;
+const GRAIN_FINE_SHARE = 2 / Math.sqrt(5);
+const GRAIN_COARSE_SHARE = 1 / Math.sqrt(5);
+const GRAIN_FINE_SEED = 0x9e37;
+const GRAIN_COARSE_SEED = 0x7f4a;
+const MOTTLE_SEED = 0x3c6e;
+const MOTTLE_OCTAVES = 3;
 
 const VERTEX_SHADER = `#version 300 es
 uniform vec2 uCanvasSize;
@@ -76,6 +88,20 @@ const float HARD_EDGE_SIGMA = 0.5;
 const float PIXEL_VARIANCE = 1.0 / 12.0;
 const float DISK_REACH = ${DISK_REACH_SIGMAS.toFixed(1)};
 const float DISK_TABLE_SIZE = ${DISK_TABLE_SIZE.toFixed(1)};
+const float HASH_TO_TURN = ${((2 * Math.PI) / 2 ** 32).toExponential()};
+const float SIMPLEX_SKEW = ${SIMPLEX_SKEW.toFixed(10)};
+const float SIMPLEX_UNSKEW = ${SIMPLEX_UNSKEW.toFixed(10)};
+const float NOISE_HEIGHT_SPREAD = ${NOISE_HEIGHT_SPREAD.toExponential()};
+const float NOISE_SLOPE_SPREAD = ${NOISE_SLOPE_SPREAD.toExponential()};
+const float OCTAVE_COS = ${Math.cos(OCTAVE_TURN).toFixed(10)};
+const float OCTAVE_SIN = ${Math.sin(OCTAVE_TURN).toFixed(10)};
+const float GRAIN_COARSE_SCALE = ${GRAIN_COARSE_SCALE.toFixed(4)};
+const float GRAIN_FINE_SHARE = ${GRAIN_FINE_SHARE.toFixed(10)};
+const float GRAIN_COARSE_SHARE = ${GRAIN_COARSE_SHARE.toFixed(10)};
+const uint GRAIN_FINE_SEED = ${GRAIN_FINE_SEED}u;
+const uint GRAIN_COARSE_SEED = ${GRAIN_COARSE_SEED}u;
+const uint MOTTLE_SEED = ${MOTTLE_SEED}u;
+const int MOTTLE_OCTAVES = ${MOTTLE_OCTAVES};
 const float GL_X[4] = float[4](0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363);
 const float GL_W[4] = float[4](0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763);
 
@@ -282,25 +308,113 @@ float schlick(float cosine) {
   return REFLECTANCE + (1.0 - REFLECTANCE) * pow(1.0 - cosine, 5.0);
 }
 
-float specularShare(vec3 normal, vec3 direction, vec3 view, float alpha) {
+float microfacetLobe(vec3 normal, vec3 direction, vec3 view, float alpha) {
   vec3 halfway = normalize(direction + view);
   float lightCosine = max(dot(normal, direction), 0.0);
   float viewCosine = max(dot(normal, view), GRAZING);
-  float viewHalf = clamp(dot(view, halfway), 0.0, 1.0);
-  return PI * ggx(max(dot(normal, halfway), 0.0), alpha) * smithVisibility(viewCosine, lightCosine, alpha) * schlick(viewHalf);
+  return PI * ggx(max(dot(normal, halfway), 0.0), alpha) * smithVisibility(viewCosine, lightCosine, alpha);
+}
+
+float lobeWidth(float roughness, float width, float distance) {
+  return clamp(roughness + SOURCE_WIDENING * width / distance, ROUGHNESS_FLOOR, 1.0);
+}
+
+float centreLobe(vec4 place, float roughness) {
+  vec3 centre = vec3(lights[0].xy, 0.0);
+  vec3 toLight = place.xyz - centre;
+  float distance = max(length(toLight), 1e-6);
+  float alpha = lobeWidth(roughness, place.w, distance);
+  return max(microfacetLobe(vec3(0.0, 0.0, 1.0), toLight / distance, vec3(0.0, 0.0, 1.0), alpha), 1e-6);
+}
+
+uint cellHash(ivec2 cell, uint seed) {
+  uvec2 v = uvec2(cell) + uvec2(0u, seed);
+  v = v * 1664525u + 1013904223u;
+  v.x += v.y * 1664525u;
+  v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  v.x += v.y * 1664525u;
+  v.y += v.x * 1664525u;
+  v ^= v >> 16u;
+  return v.x;
+}
+
+vec3 simplexCorner(vec2 offset, ivec2 cell, uint seed) {
+  float falloff = 0.5 - dot(offset, offset);
+  if (falloff <= 0.0) return vec3(0.0);
+  float angle = float(cellHash(cell, seed)) * HASH_TO_TURN;
+  vec2 gradient = vec2(cos(angle), sin(angle));
+  float along = dot(gradient, offset);
+  float squared = falloff * falloff;
+  return vec3(squared * squared * along, squared * squared * gradient - 8.0 * squared * falloff * along * offset);
+}
+
+vec3 simplexNoise(vec2 p, uint seed) {
+  vec2 cell = floor(p + (p.x + p.y) * SIMPLEX_SKEW);
+  vec2 first = p - cell + (cell.x + cell.y) * SIMPLEX_UNSKEW;
+  vec2 middle = first.x > first.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  ivec2 corner = ivec2(cell);
+  vec3 sum = simplexCorner(first, corner, seed)
+    + simplexCorner(first - middle + SIMPLEX_UNSKEW, corner + ivec2(middle), seed)
+    + simplexCorner(first - 1.0 + 2.0 * SIMPLEX_UNSKEW, corner + 1, seed);
+  return vec3(sum.x / NOISE_HEIGHT_SPREAD, sum.yz / NOISE_SLOPE_SPREAD);
+}
+
+vec2 turnOctave(vec2 q) { return mat2(OCTAVE_COS, OCTAVE_SIN, -OCTAVE_SIN, OCTAVE_COS) * q; }
+
+struct Grain { float height; vec2 slope; float unresolved; };
+
+Grain grainAt(vec2 p, float size) {
+  float coarseSize = size * GRAIN_COARSE_SCALE;
+  float fineSeen = min(1.0, size * uScale);
+  float coarseSeen = min(1.0, coarseSize * uScale);
+  vec3 fine = simplexNoise(p / size, GRAIN_FINE_SEED);
+  vec3 coarse = simplexNoise(turnOctave(p / coarseSize), GRAIN_COARSE_SEED);
+  vec3 seen = fine * (GRAIN_FINE_SHARE * fineSeen) + coarse * (GRAIN_COARSE_SHARE * coarseSeen);
+  float unresolved = GRAIN_FINE_SHARE * GRAIN_FINE_SHARE * (1.0 - fineSeen * fineSeen)
+    + GRAIN_COARSE_SHARE * GRAIN_COARSE_SHARE * (1.0 - coarseSeen * coarseSeen);
+  return Grain(seen.x, seen.yz, unresolved);
+}
+
+float mottleAt(vec2 p, float size) {
+  vec2 q = p / size;
+  float sum = 0.0;
+  float weight = 1.0;
+  float power = 0.0;
+  for (int octave = 0; octave < MOTTLE_OCTAVES; octave++) {
+    sum += weight * simplexNoise(q, MOTTLE_SEED + uint(octave)).x;
+    power += weight * weight;
+    q = turnOctave(q) * 2.0;
+    weight *= 0.5;
+  }
+  return sum / sqrt(power);
 }
 
 vec4 litColor(vec2 p, int at) {
   vec4 albedo = data[at + 1];
   vec4 surface = data[at + 2];
   vec4 frame = data[at + 3];
+  vec4 grain = data[at + 4];
+  vec4 mottle = data[at + 5];
+  vec2 local = p - frame.xy;
   vec3 normal = surface.y == 0.0 ? vec3(0.0, 0.0, 1.0)
-    : normalize(vec3(surface.y * (p - frame.xy) / max(max(frame.z, frame.w), 1e-6), 1.0));
+    : normalize(vec3(surface.y * local / max(max(frame.z, frame.w), 1e-6), 1.0));
+  vec3 base = albedo.rgb;
+  float roughness = surface.x * surface.x;
+  if (grain.x > 0.0) {
+    Grain bumps = grainAt(local, grain.x);
+    normal = normalize(vec3(normal.xy - grain.y * bumps.slope * normal.z, normal.z));
+    base *= exp2(grain.z * bumps.height);
+    roughness = sqrt(roughness * roughness + 2.0 * grain.y * grain.y * bumps.unresolved);
+  }
+  if (mottle.x > 0.0) base *= exp2(mottle.y * mottleAt(local, mottle.x));
+  float metal = clamp(surface.w, 0.0, 1.0);
   vec3 point = vec3(p, surface.z);
   vec3 view = normalize(lights[0].xyz - point);
   int count = int(lights[0].w);
-  vec3 irradiance = lights[1].rgb;
   float highlights = lights[1].w;
+  vec3 direct = vec3(0.0);
+  vec3 sheen = vec3(0.0);
   vec3 specular = vec3(0.0);
   for (int i = 0; i < MAX_LIGHTS; i++) {
     if (i >= count) break;
@@ -311,11 +425,12 @@ vec4 litColor(vec2 p, int at) {
     float distance = max(length(toLight), 1e-6);
     vec3 direction = toLight / distance;
     vec3 incoming = tone.rgb * exp2(-tone.w * max(distance - nearest, 0.0)) * max(dot(normal, direction), 0.0);
-    float alpha = clamp(surface.x * surface.x + SOURCE_WIDENING * place.w / distance, ROUGHNESS_FLOOR, 1.0);
-    irradiance += incoming;
-    specular += incoming * specularShare(normal, direction, view, alpha);
+    float lobe = microfacetLobe(normal, direction, view, lobeWidth(roughness, place.w, distance));
+    direct += incoming;
+    specular += incoming * lobe * schlick(clamp(dot(view, normalize(direction + view)), 0.0, 1.0));
+    if (metal > 0.0) sheen += incoming * lobe / centreLobe(place, roughness);
   }
-  vec3 color = shoulder(albedo.rgb * irradiance + highlights * specular);
+  vec3 color = shoulder(base * (lights[1].rgb + (1.0 - metal) * direct + metal * sheen) + highlights * specular);
   return vec4(encodeSrgb(color) * albedo.a, albedo.a);
 }
 
@@ -344,7 +459,7 @@ vec4 paintColor(vec2 p, int at) {
 int paintLength(int at) {
   int kind = int(data[at].x);
   if (kind == 0) return 2;
-  if (kind == 4) return 4;
+  if (kind == 4) return 6;
   return 3 + int(data[at].y) * 2;
 }
 
