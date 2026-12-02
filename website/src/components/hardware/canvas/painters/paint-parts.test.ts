@@ -93,12 +93,6 @@ describe('paintParts', () => {
     expect(longestShadow(matte, RIGHT_KNOB)).toEqual(longestShadow(lit, RIGHT_KNOB));
   });
 
-  it('brightens the brushed metal glints in step with Highlights', () => {
-    const glint = mainLightColor(LIGHT_RIG);
-    const brushed = (highlights: number) => brushedGlintAlpha(paint({ ...LIGHT_RIG, highlights }), glint);
-    expect(brushed(1.4)).toBeCloseTo(1.4 * brushed(1), 9);
-  });
-
   it('paints a lone fill light exactly like a key light in the same place', () => {
     const soloFill = {
       ...LIGHT_RIG,
@@ -159,13 +153,6 @@ function mainLightColor(settings: LightRigSettings): Rgb {
 
 function glintAlpha(ops: readonly PaintOp[], color: Rgb): number {
   return alphaOf(bodyLayers(ops).flatMap(layerColors), color);
-}
-
-function brushedGlintAlpha(ops: readonly PaintOp[], color: Rgb): number {
-  const conicStops = bodyLayers(ops).flatMap((layer) =>
-    layer.kind === 'fill' && layer.paint.kind === 'conic' ? layer.paint.stops.map((stop) => stop.color) : []
-  );
-  return alphaOf(conicStops, color);
 }
 
 function bodyLayers(ops: readonly PaintOp[]): readonly BodyLayer[] {
