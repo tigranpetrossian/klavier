@@ -22,7 +22,7 @@ import {
   stops,
   TRANSPARENT,
   withAlpha,
-  type DropStack,
+  type Drop,
 } from './paint-helpers';
 
 type Orientation = 'vertical' | 'horizontal';
@@ -51,8 +51,7 @@ const BEVEL_SHADOW = 0.3;
 const BEVEL_BLUR = 1.5;
 const OUTLINE = 0.5;
 const OUTLINE_ALPHA = 0.6;
-const DROPS: DropStack = [
-  { distance: 0.4, blur: 0.6, alpha: 0.6 },
+const CAST_DROPS: readonly Drop[] = [
   { distance: 1.2, blur: 1.6, alpha: 0.26 },
   { distance: 2.8, blur: 3.6, alpha: 0.14 },
 ];
@@ -98,9 +97,10 @@ function paintThumb(
   const travel = TRAVEL_ANGLE[orientation];
   const outer: ShadowLayer[] = [
     shadow([0, 0], 0, OUTLINE, withAlpha(light.shadow.color, OUTLINE_ALPHA * light.shadow.occlusion)),
-    ...dropShadows(DROPS, lights, light, {
+    ...dropShadows(CAST_DROPS, lights, light, {
       height: material.shadow.reach,
       response: material.shadow,
+      contact: material.contact,
       spread: 0,
       color: light.shadow.color,
     }),

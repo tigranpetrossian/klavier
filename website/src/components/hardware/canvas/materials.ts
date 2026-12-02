@@ -2,7 +2,9 @@ import type { Grain, Mottle } from './paint-ops';
 import type { Tween } from './part-motion';
 import { tunable, type Color } from '@/lib/tuner/tunable';
 
-type ShadowResponse = { strength: number; penumbra: number; reach: number; contact: number };
+type ShadowResponse = { strength: number; penumbra: number; reach: number };
+
+type ContactShadow = { color: Color; distance: number; blur: number };
 
 type EdgeResponse = { highlight: number; shadow: number };
 
@@ -18,6 +20,7 @@ type SurfaceMaterial = {
   mottle: Mottle;
   vignette: number;
   shadow: ShadowResponse;
+  contact: ContactShadow;
 };
 
 type RecessMaterial = {
@@ -40,6 +43,7 @@ type KeyMaterial = {
   roughness: number;
   dome: number;
   shadow: ShadowResponse;
+  contact: ContactShadow;
   edge: EdgeResponse;
   bevel: number;
   press: number;
@@ -60,6 +64,7 @@ type KnobMaterial = {
   dome: number;
   holeSize: number;
   shadow: ShadowResponse;
+  contact: ContactShadow;
   edge: EdgeResponse;
   wallShade: number;
   bevel: number;
@@ -78,6 +83,7 @@ type SliderMaterial = {
   roughness: number;
   dome: number;
   shadow: ShadowResponse;
+  contact: ContactShadow;
   edge: EdgeResponse;
   bevel: number;
   scoop: number;
@@ -97,6 +103,8 @@ type ScreenMaterial = {
   reach: number;
 };
 
+type SelectorMaterial = { menuContact: ContactShadow };
+
 type MeterMaterial = { signal: Color; peak: Color; offOpacity: number; releaseMotion: Tween };
 
 type LampMaterial = { housing: Color; fadeMotion: Tween };
@@ -110,6 +118,7 @@ type KitMaterials = {
   readonly key: KeyMaterial;
   readonly knob: KnobMaterial;
   readonly slider: SliderMaterial;
+  readonly selector: SelectorMaterial;
   readonly screen: ScreenMaterial;
   readonly meter: MeterMaterial;
   readonly lamp: LampMaterial;
@@ -124,7 +133,8 @@ const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   grain: { size: 0.55, relief: 0.023, tone: 0.07 },
   mottle: { size: 160, amount: 0.015 },
   vignette: 1,
-  shadow: { strength: 1, penumbra: 1, reach: 1, contact: 1 },
+  shadow: { strength: 1, penumbra: 1, reach: 1 },
+  contact: { color: '#00000066', distance: 8, blur: 10 },
 });
 
 const RECESS_MATERIAL = tunable<RecessMaterial>('kit.recess', {
@@ -151,7 +161,8 @@ const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
   wall: '#6f6b65',
   roughness: 1,
   dome: 0.13,
-  shadow: { strength: 0.5, penumbra: 1, reach: 0.75, contact: 1 },
+  shadow: { strength: 0.5, penumbra: 1, reach: 0.75 },
+  contact: { color: '#34363299', distance: 0.4, blur: 0.6 },
   edge: { highlight: 1, shadow: 1 },
   bevel: 0.5,
   press: 2,
@@ -167,7 +178,8 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
   roughness: 1,
   dome: 0.12,
   holeSize: 0.02,
-  shadow: { strength: 1.53, penumbra: 1.05, reach: 0.05, contact: 1 },
+  shadow: { strength: 1.53, penumbra: 1.05, reach: 0.05 },
+  contact: { color: '#34363299', distance: 0.3, blur: 0.5 },
   edge: { highlight: 1, shadow: 1 },
   wallShade: 0.6,
   bevel: 0.5,
@@ -185,7 +197,8 @@ const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
   line: '#b8b8b8',
   roughness: 1,
   dome: 0,
-  shadow: { strength: 0.3, penumbra: 1, reach: 3, contact: 1 },
+  shadow: { strength: 0.3, penumbra: 1, reach: 3 },
+  contact: { color: '#34363299', distance: 0.4, blur: 0.6 },
   edge: { highlight: 1, shadow: 1 },
   bevel: 2,
   scoop: 1,
@@ -194,6 +207,10 @@ const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
   stripWidth: 2,
   slot: { depth: 1, highlight: 1, shadow: 1, softness: 1 },
   meterMotion: { duration: 60, easing: [0, 0, 1, 1] },
+});
+
+const SELECTOR_MATERIAL = tunable<SelectorMaterial>('kit.selector', {
+  menuContact: { color: '#00000066', distance: 3, blur: 4 },
 });
 
 const SCREEN_MATERIAL = tunable<ScreenMaterial>('kit.screen', {
@@ -227,6 +244,7 @@ function readKitMaterials(): KitMaterials {
     key: KEY_MATERIAL,
     knob: KNOB_MATERIAL,
     slider: SLIDER_MATERIAL,
+    selector: SELECTOR_MATERIAL,
     screen: SCREEN_MATERIAL,
     meter: METER_MATERIAL,
     lamp: LAMP_MATERIAL,
@@ -244,11 +262,13 @@ export {
   RECESS_MATERIAL,
   RULE_MATERIAL,
   SCREEN_MATERIAL,
+  SELECTOR_MATERIAL,
   SLIDER_MATERIAL,
   SURFACE_MATERIAL,
 };
 export type {
   BackdropMaterial,
+  ContactShadow,
   EdgeResponse,
   KeyBayMaterial,
   KeyMaterial,
@@ -262,6 +282,7 @@ export type {
   RecessResponse,
   RuleMaterial,
   ScreenMaterial,
+  SelectorMaterial,
   ShadowResponse,
   SliderMaterial,
   SurfaceMaterial,

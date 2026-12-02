@@ -1,6 +1,6 @@
 import type { Rgba } from '../kit-tokens';
 import type { LightField } from '../light-model';
-import type { RecessMaterial, ScreenMaterial } from '../materials';
+import type { RecessMaterial, ScreenMaterial, SelectorMaterial, ShadowResponse } from '../materials';
 import type { BodyLayer, GradientStop, PaintOp, Shape } from '../paint-ops';
 import {
   at,
@@ -22,12 +22,17 @@ import {
   TRANSPARENT,
   WHITE,
   withAlpha,
-  type DropStack,
+  type Drop,
 } from './paint-helpers';
 
 type LiftedPart = { readonly kind: 'glass'; readonly grid: boolean } | { readonly kind: 'popup' };
 
-type LiftedScene = { readonly light: LightField; readonly screen: ScreenMaterial; readonly recess: RecessMaterial };
+type LiftedScene = {
+  readonly light: LightField;
+  readonly screen: ScreenMaterial;
+  readonly recess: RecessMaterial;
+  readonly selector: SelectorMaterial;
+};
 
 const GRID_LINE = 1;
 const GRID_PERIOD = 3;
@@ -55,12 +60,11 @@ const POPUP_RIM_ALPHA = 0.1;
 const POPUP_INNER_ALPHA = 0.06;
 const POPUP_EDGE = 1;
 const POPUP_EDGE_ALPHA = 0.7;
-const POPUP_DROPS: DropStack = [
-  { distance: 3, blur: 4, alpha: 0.4 },
+const POPUP_CAST_DROPS: readonly Drop[] = [
   { distance: 10, blur: 18, alpha: 0.4 },
   { distance: 24, blur: 44, alpha: 0.35 },
 ];
-const POPUP_LIFT = { height: 1, response: { strength: 1, penumbra: 1, reach: 1, contact: 1 }, spread: 0, color: BLACK };
+const POPUP_RESPONSE: ShadowResponse = { strength: 1, penumbra: 1, reach: 1 };
 
 function paintLifted(box: Shape, part: LiftedPart, scene: LiftedScene): PaintOp[] {
   return part.kind === 'glass' ? glassOverlay(box, part.grid, scene) : popup(box, scene);
@@ -119,7 +123,7 @@ function gridLines(box: Shape, angle: number, opacity: number): BodyLayer {
   return fill(box, linear(angle, box, list, true), { opacity });
 }
 
-function popup(box: Shape, { light, screen }: LiftedScene): PaintOp[] {
+function popup(box: Shape, { light, screen, selector }: LiftedScene): PaintOp[] {
   const lights = lightsOn(light, box);
   const [main] = lights;
   return [
@@ -128,7 +132,13 @@ function popup(box: Shape, { light, screen }: LiftedScene): PaintOp[] {
       shape: box,
       layers: [
         shadow([0, 0], 0, POPUP_EDGE, withAlpha(BLACK, POPUP_EDGE_ALPHA)),
-        ...dropShadows(POPUP_DROPS, lights, light, POPUP_LIFT),
+        ...dropShadows(POPUP_CAST_DROPS, lights, light, {
+          height: 1,
+          response: POPUP_RESPONSE,
+          contact: selector.menuContact,
+          spread: 0,
+          color: BLACK,
+        }),
       ],
       clipOut: false,
       clip: null,

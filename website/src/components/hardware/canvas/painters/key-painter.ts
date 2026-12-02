@@ -21,7 +21,7 @@ import {
   stops,
   TRANSPARENT,
   withAlpha,
-  type DropStack,
+  type Drop,
 } from './paint-helpers';
 import { recessEdges, recessLook, recessRing, type Recess } from './recess-painter';
 
@@ -56,8 +56,7 @@ const BEVEL_BLUR = 1.5;
 const SINK_REACH = 0.4;
 const SINK_ALPHA = 0.42;
 const DIM_SPREAD = 999;
-const DROPS: DropStack = [
-  { distance: 0.4, blur: 0.6, alpha: 0.6 },
+const CAST_DROPS: readonly Drop[] = [
   { distance: 1.2, blur: 1.8, alpha: 0.26 },
   { distance: 3, blur: 4, alpha: 0.14 },
 ];
@@ -82,9 +81,10 @@ function paintKey(
         ]
       : [];
   outer.push(
-    ...dropShadows(DROPS, lights, light, {
+    ...dropShadows(CAST_DROPS, lights, light, {
       height: look.height,
       response: material.shadow,
+      contact: material.contact,
       spread: hole,
       color: light.shadow.color,
     })

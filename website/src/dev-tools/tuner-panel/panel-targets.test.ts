@@ -24,6 +24,7 @@ import {
   RECESS_MATERIAL,
   RULE_MATERIAL,
   SCREEN_MATERIAL,
+  SELECTOR_MATERIAL,
   SLIDER_MATERIAL,
   SURFACE_MATERIAL,
 } from '@/components/hardware/canvas/materials';
@@ -39,6 +40,7 @@ const TUNABLE_RECORDS: Readonly<Record<string, unknown>> = {
   'kit.key': KEY_MATERIAL,
   'kit.knob': KNOB_MATERIAL,
   'kit.slider': SLIDER_MATERIAL,
+  'kit.selector': SELECTOR_MATERIAL,
   'kit.screen': SCREEN_MATERIAL,
   'kit.meter': METER_MATERIAL,
   'kit.lamp': LAMP_MATERIAL,

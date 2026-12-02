@@ -130,7 +130,8 @@ function paintLiftedFrame(setup: LiftedSetup, part: LiftedPart, state: LiftedSta
   const light = lightField(settings.rig, liftedStage(owner, overflow, box, panel)) ?? state.light;
   if (light === null) return EMPTY_FRAME;
   state.light = light;
-  const scene = { light, screen: settings.materials.screen, recess: settings.materials.recess };
+  const { screen, recess, selector } = settings.materials;
+  const scene = { light, screen, recess, selector };
   const nested = registry.parts({ host: owner, dpr: window.devicePixelRatio, overflow });
   return {
     ops: [

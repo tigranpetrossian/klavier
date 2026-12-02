@@ -1,17 +1,16 @@
 import { parseColor, type CssBox, type Rgb, type Rgba } from '../kit-tokens';
 import { lightsAt, mixOklab, type LightField, type LocalLight, type LocalLights, type Vector } from '../light-model';
-import type { ShadowResponse } from '../materials';
+import type { ContactShadow, ShadowResponse } from '../materials';
 import type { BodyLayer, GradientStop, Paint, ShadowLayer, Shape } from '../paint-ops';
 
 type Stop = readonly [at: number, color: Rgba];
 
 type Drop = { readonly distance: number; readonly blur: number; readonly alpha: number };
 
-type DropStack = readonly [contact: Drop, ...cast: Drop[]];
-
 type Lift = {
   readonly height: number;
   readonly response: ShadowResponse;
+  readonly contact: ContactShadow;
   readonly spread: number;
   readonly color: Rgb;
 };
@@ -22,8 +21,10 @@ const TRANSPARENT: Rgba = [0, 0, 0, 0];
 const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [1, 1, 1];
 const UNREADABLE: Rgb = [0, 0, 0];
+const UNREADABLE_RGBA: Rgba = [0, 0, 0, 1];
 
 const parsedColors = new Map<string, Rgb>();
+const parsedTranslucentColors = new Map<string, Rgba>();
 
 function rgbOf(text: string): Rgb {
   const cached = parsedColors.get(text);
@@ -32,6 +33,14 @@ function rgbOf(text: string): Rgb {
   const rgb: Rgb = parsed === null ? UNREADABLE : [parsed[0], parsed[1], parsed[2]];
   parsedColors.set(text, rgb);
   return rgb;
+}
+
+function rgbaOf(text: string): Rgba {
+  const cached = parsedTranslucentColors.get(text);
+  if (cached !== undefined) return cached;
+  const rgba = parseColor(text) ?? UNREADABLE_RGBA;
+  parsedTranslucentColors.set(text, rgba);
+  return rgba;
 }
 
 function withAlpha(color: Rgb, alpha: number): Rgba {
@@ -127,17 +136,17 @@ function shadeOf(light: LocalLight, field: LightField): number {
   return light.weight * field.shadows;
 }
 
-function dropShadows(stack: DropStack, lights: LocalLights, field: LightField, lift: Lift): ShadowLayer[] {
-  const [contact, ...cast] = stack;
+function dropShadows(cast: readonly Drop[], lights: LocalLights, field: LightField, lift: Lift): ShadowLayer[] {
   const [key] = lights;
-  const { response, spread, color } = lift;
+  const { response, contact, spread, color } = lift;
   const height = lift.height * field.shadow.depth;
+  const [red, green, blue, alpha] = rgbaOf(contact.color);
   return [
     shadow(
       scale(key.shade, contact.distance * height * key.slope),
       contact.blur * height,
       spread,
-      withAlpha(color, contact.alpha * field.shadow.occlusion * response.contact)
+      withAlpha([red, green, blue], alpha * field.shadow.occlusion)
     ),
     ...lights.flatMap((light) =>
       cast.map((layer) =>
@@ -177,4 +186,4 @@ export {
   WHITE,
   withAlpha,
 };
-export type { Drop, DropStack, Finish, Lift, Stop };
+export type { Drop, Finish, Lift, Stop };

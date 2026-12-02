@@ -32,6 +32,7 @@ const KEY_BAY = 'kit.keyBay';
 const KEY = 'kit.key';
 const KNOB = 'kit.knob';
 const SLIDER = 'kit.slider';
+const SELECTOR = 'kit.selector';
 const SCREEN = 'kit.screen';
 const METER = 'kit.meter';
 const LAMP = 'kit.lamp';
@@ -51,6 +52,9 @@ const GRAIN_SIZE: NumberFormat = { ...px(0.25, 4, 0.05), curve: 'log' };
 const GRAIN_RELIEF: NumberFormat = { min: 0, max: 0.15, step: 0.001 };
 const TEXTURE_TONE: NumberFormat = { min: 0, max: 0.3, step: 0.005 };
 const MOTTLE_SIZE: NumberFormat = { ...px(20, 640, 5), curve: 'log' };
+const PART_CONTACT: NumberFormat = { min: 0, max: 3, step: 0.05 };
+const SURFACE_CONTACT: NumberFormat = { min: 0, max: 40, step: 0.5 };
+const MENU_CONTACT: NumberFormat = { min: 0, max: 20, step: 0.25 };
 
 const SCENE: TargetSpec = {
   id: 'scene',
@@ -166,6 +170,7 @@ const SURFACE_TARGET: TargetSpec = {
           rows: [pair(pxCell('Radius', '--surface-radius', 0, 64), pxCell('Padding', '--surface-padding', 12, 64))],
         },
         shadowSection(SURFACE, fine(STRENGTH_MAX)),
+        contactSection(SURFACE, 'contact', SURFACE_CONTACT),
       ],
     },
   ],
@@ -180,6 +185,7 @@ const KNOB_TARGET: TargetSpec = {
       title: 'Knob',
       sections: [
         shadowSection(KNOB, { min: 0, max: 0.3, step: 0.005 }),
+        contactSection(KNOB, 'contact', PART_CONTACT),
         {
           title: 'Behavior',
           rows: [
@@ -287,6 +293,7 @@ const BUTTON_TARGET: TargetSpec = {
           ],
         },
         shadowSection(KEY, { min: 0, max: 10, step: 0.25 }),
+        contactSection(KEY, 'contact', PART_CONTACT),
       ],
     },
     {
@@ -319,7 +326,13 @@ const SLIDER_TARGET: TargetSpec = {
   label: 'Slider',
   selector: '.hw-Slider',
   pages: [
-    { title: 'Slider', sections: [shadowSection(SLIDER, { min: 0, max: 12, step: 0.25 })] },
+    {
+      title: 'Slider',
+      sections: [
+        shadowSection(SLIDER, { min: 0, max: 12, step: 0.25 }),
+        contactSection(SLIDER, 'contact', PART_CONTACT),
+      ],
+    },
     {
       title: 'Cap',
       sections: [
@@ -390,6 +403,7 @@ const SELECTOR_TARGET: TargetSpec = {
         ),
       ],
     },
+    contactSection(SELECTOR, 'menuContact', MENU_CONTACT, 'Menu contact shadow'),
   ],
 };
 
@@ -553,9 +567,19 @@ function shadowSection(id: string, reach: NumberFormat): SectionSpec {
     title: 'Shadow',
     rows: [
       slider('Strength', field(id, 'shadow.strength'), times(MULTIPLIER_MAX)),
-      slider('Contact', field(id, 'shadow.contact'), times(MULTIPLIER_MAX)),
       slider('Reach', field(id, 'shadow.reach'), reach),
       slider('Penumbra', field(id, 'shadow.penumbra'), times(MULTIPLIER_MAX)),
+    ],
+  };
+}
+
+function contactSection(id: string, contact: string, size: NumberFormat, title = 'Contact shadow'): SectionSpec {
+  return {
+    title,
+    rows: [
+      color('Color', field(id, `${contact}.color`)),
+      slider('Distance', field(id, `${contact}.distance`), size),
+      slider('Blur', field(id, `${contact}.blur`), size),
     ],
   };
 }

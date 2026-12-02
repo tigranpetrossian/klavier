@@ -75,6 +75,13 @@ describe('paintParts', () => {
     expect(longestShadow(open, RIGHT_KNOB)).toEqual(longestShadow(lit, RIGHT_KNOB));
   });
 
+  it('colors contact shadows with their own color and leaves them out of the scene shadow color', () => {
+    const tinted = paint({ ...LIGHT_RIG, shadow: { ...LIGHT_RIG.shadow, color: '#ff0000' } });
+    const lit = paint(LIGHT_RIG);
+    expect(contactShadow(tinted, RIGHT_KNOB)).toEqual(contactShadow(lit, RIGHT_KNOB));
+    expect(longestShadow(tinted, RIGHT_KNOB).color).not.toEqual(longestShadow(lit, RIGHT_KNOB).color);
+  });
+
   it('stretches shadows with Depth without darkening them', () => {
     const deep = longestShadow(paint({ ...LIGHT_RIG, shadow: { ...LIGHT_RIG.shadow, depth: 2 } }), RIGHT_KNOB);
     const lit = longestShadow(paint(LIGHT_RIG), RIGHT_KNOB);

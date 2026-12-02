@@ -1,21 +1,21 @@
 import type { LightField } from '../light-model';
 import type { SurfaceMaterial } from '../materials';
 import type { BodyLayer, Paint, PaintOp, ShadowLayer, Shape } from '../paint-ops';
-import { BLACK, dropShadows, fill, inset, lightsOn, rgbOf, shadow, withAlpha, type DropStack } from './paint-helpers';
+import { BLACK, dropShadows, fill, inset, lightsOn, rgbOf, shadow, withAlpha, type Drop } from './paint-helpers';
 
 const VIGNETTE_BLUR = 70;
 const VIGNETTE_ALPHA = 0.16;
-const DROPS: DropStack = [
-  { distance: 8, blur: 10, alpha: 0.4 },
+const CAST_DROPS: readonly Drop[] = [
   { distance: 24, blur: 36, alpha: 0.4 },
   { distance: 60, blur: 110, alpha: 0.45 },
 ];
 
 function paintSurface(box: Shape, light: LightField, material: SurfaceMaterial): PaintOp[] {
   const lights = lightsOn(light, box);
-  const outer: ShadowLayer[] = dropShadows(DROPS, lights, light, {
+  const outer: ShadowLayer[] = dropShadows(CAST_DROPS, lights, light, {
     height: material.shadow.reach,
     response: material.shadow,
+    contact: material.contact,
     spread: 0,
     color: BLACK,
   });

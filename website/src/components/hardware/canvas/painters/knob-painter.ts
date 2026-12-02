@@ -24,7 +24,7 @@ import {
   TRANSPARENT,
   WHITE,
   withAlpha,
-  type DropStack,
+  type Drop,
 } from './paint-helpers';
 import { recessEdges, recessLook, recessRing, type Recess } from './recess-painter';
 
@@ -70,8 +70,7 @@ const STREAKS: readonly (readonly [degrees: number, tone: 'hi' | 'lo' | 'none'])
   [3.1, 'hi'],
 ];
 const STREAK_ALPHA = 0.09;
-const DROPS: DropStack = [
-  { distance: 0.3, blur: 0.5, alpha: 0.6 },
+const CAST_DROPS: readonly Drop[] = [
   { distance: 1, blur: 1.4, alpha: 0.42 },
   { distance: 2.2, blur: 3, alpha: 0.26 },
   { distance: 4.5, blur: 6, alpha: 0.14 },
@@ -104,9 +103,10 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
   const outer: ShadowLayer[] = [
     recessRing(recessLook(main, light, socket), hole),
     ...lights.flatMap((term) => recessEdges(term, light, socket, hole)),
-    ...dropShadows(DROPS, lights, light, {
+    ...dropShadows(CAST_DROPS, lights, light, {
       height: size * material.shadow.reach,
       response: material.shadow,
+      contact: material.contact,
       spread: hole,
       color: light.shadow.color,
     }),
