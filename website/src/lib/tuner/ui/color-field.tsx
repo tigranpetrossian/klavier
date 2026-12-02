@@ -1,5 +1,5 @@
 import { ColorPicker, ValueField } from 'figma-kit';
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { convertColor, formatColor, parseColor, type ColorModel } from '../color';
 import { colorModelOf } from '../runtime/type-checks';
 import { PanelPopover } from './panel-popover';
@@ -24,9 +24,11 @@ const CHECKERBOARD =
 export function ColorField(props: ColorFieldProps) {
   const { value, onValueChange, disabled } = props;
   const name = useFieldName(props['aria-label']);
-  const color = toRgba(value) ?? BLACK;
+  const [picked, setPicked] = useState<Rgba | null>(null);
   const model = colorModelOf(value) ?? FALLBACK_MODEL;
+  const color = unroundedPick(value, model, picked) ?? toRgba(value) ?? BLACK;
   const change = (next: Rgba) => {
+    setPicked(next);
     onValueChange(toCss(next, model));
   };
   return (
@@ -67,6 +69,10 @@ export function ColorField(props: ColorFieldProps) {
       </ValueField.Root>
     </ValueField.Multi>
   );
+}
+
+function unroundedPick(css: string, model: ColorModel, picked: Rgba | null): Rgba | null {
+  return picked !== null && toCss(picked, model) === css ? picked : null;
 }
 
 function toRgba(css: string): Rgba | null {

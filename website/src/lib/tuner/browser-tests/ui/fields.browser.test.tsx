@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { beforeEach, expect, test } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { renderSession } from '../support/harness';
 import { focusAndPress, InPanel, pageValue, openPanel } from '../support/panel-harness';
@@ -24,6 +24,7 @@ const ALIGNMENTS = [
   { value: 'left', label: 'Left' },
   { value: 'right', label: 'Right' },
 ];
+const DARKEN_TO_THREE_PERCENT = `{Shift>}${'{ArrowDown}'.repeat(9)}{/Shift}${'{ArrowDown}'.repeat(7)}`;
 
 beforeEach(async () => {
   serveStylesheet(tokens);
@@ -231,6 +232,20 @@ test('a color field bound to a reference shows the color it resolves to, and an 
   await userEvent.keyboard('{Enter}');
 
   expect([link.result.current.entry?.form, link.result.current.value]).toEqual(['raw', '#000000']);
+});
+
+test('moving the color area thumb toward black keeps the hue, though the hex it writes rounds the color', async () => {
+  await renderProperty('--link');
+  await renderSession();
+  const screen = await renderFields();
+  await screen.getByRole('button', { name: 'Edit color' }).nth(1).click();
+  const hue = page.getByRole('slider', { name: 'Hue' });
+  await expect.element(hue).toBeVisible();
+  const hueBefore = hue.element().getAttribute('aria-valuenow');
+
+  await focusAndPress(page.getByRole('slider', { name: 'Color' }).element(), DARKEN_TO_THREE_PERCENT);
+
+  expect(hue.element().getAttribute('aria-valuenow')).toBe(hueBefore);
 });
 
 test('each choice in a segmented field is its own undo step', async () => {
