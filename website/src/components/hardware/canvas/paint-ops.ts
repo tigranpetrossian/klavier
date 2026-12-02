@@ -64,7 +64,12 @@ type FillLayer = {
   readonly blur: number;
 };
 
-type InsetLayer = { readonly kind: 'inset'; readonly area: Shape; readonly shadow: ShadowLayer };
+type InsetLayer = {
+  readonly kind: 'inset';
+  readonly area: Shape;
+  readonly shadow: ShadowLayer;
+  readonly mask: Paint | null;
+};
 
 type BodyLayer = FillLayer | InsetLayer;
 
@@ -194,18 +199,18 @@ function writeOp(writer: VectorWriter, op: PaintOp): void {
 }
 
 function writeLayer(writer: VectorWriter, layer: BodyLayer): void {
-  writer.push(LAYER_KINDS[layer.kind], 0, 0, 0);
+  writer.push(LAYER_KINDS[layer.kind], layer.mask === null ? 0 : 1, 0, 0);
   writeShape(writer, layer.area);
   switch (layer.kind) {
     case 'fill':
-      writer.push(BLEND_MODES[layer.blend], layer.opacity, layer.blur, layer.mask === null ? 0 : 1);
+      writer.push(BLEND_MODES[layer.blend], layer.opacity, layer.blur, 0);
       writePaint(writer, layer.paint);
-      if (layer.mask !== null) writePaint(writer, layer.mask);
-      return;
+      break;
     case 'inset':
       writeShadow(writer, layer.shadow);
-      return;
+      break;
   }
+  if (layer.mask !== null) writePaint(writer, layer.mask);
 }
 
 function writePaint(writer: VectorWriter, paint: Paint): void {

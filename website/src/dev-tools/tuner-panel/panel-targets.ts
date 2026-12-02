@@ -169,6 +169,16 @@ const SURFACE_TARGET: TargetSpec = {
         {
           rows: [pair(pxCell('Radius', '--surface-radius', 0, 64), pxCell('Padding', '--surface-padding', 12, 64))],
         },
+        {
+          title: 'Edge',
+          rows: [
+            slider('Width', field(SURFACE, 'edge.width'), BEVEL),
+            slider('Highlight', field(SURFACE, 'edge.highlight'), times(STRENGTH_MAX)),
+            slider('Ambient', field(SURFACE, 'edge.ambient'), times(STRENGTH_MAX)),
+            slider('Fade start', field(SURFACE, 'edge.fade.start'), percent(1)),
+            slider('Fade end', field(SURFACE, 'edge.fade.end'), percent(1)),
+          ],
+        },
         shadowSection(SURFACE, fine(STRENGTH_MAX)),
         contactSection(SURFACE, 'contact', SURFACE_CONTACT),
       ],

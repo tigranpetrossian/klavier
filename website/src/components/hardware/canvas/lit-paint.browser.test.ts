@@ -4,13 +4,13 @@ import type { CssBox, Rgb } from './kit-tokens';
 import { lightField, stageOf, surfaceColor, type LightField, type Point } from './light-model';
 import { LIGHT_RIG, type LightRigSettings } from './light-rig';
 import { SURFACE_MATERIAL } from './materials';
-import { packLights, type Paint, type PaintOp, type Shape, type Texture } from './paint-ops';
+import { packLights, type Paint, type PaintOp, type ShadowLayer, type Shape, type Texture } from './paint-ops';
 
 type Variant = { readonly paint: Paint; readonly expected: (field: LightField, point: Point) => Rgb };
 
 type Pixels = { readonly levels: Uint8Array; readonly width: number; readonly height: number };
 
-type Panel = { draw(paint: Paint, field: LightField): Promise<Pixels>; dispose(): void };
+type Panel = { draw(ops: readonly PaintOp[], field: LightField): Promise<Pixels>; dispose(): void };
 
 const PANEL: CssBox = { x: 0, y: 0, width: 342, height: 160 };
 const BOX: Shape = { ...PANEL, radii: [0, 0, 0, 0], rotation: 0 };
@@ -50,6 +50,10 @@ const LEVELS = 255;
 const FRAME_LIMIT = 600;
 const CHANNELS = 4;
 const GREEN = 1;
+const WHITE_LEVEL_MIN = 240;
+const GREY_LEVEL_MIN = 120;
+const GREY_LEVEL_MAX = 140;
+const BLACK_LEVEL_MAX = 10;
 
 test('the shader lights a panel the way surfaceColor does', async () => {
   const variants = ALBEDOS.flatMap((albedo) =>
@@ -68,11 +72,58 @@ test('grain textures the panel without moving its average colour', async () => {
   const finish = { roughness: SURFACE_MATERIAL.roughness, metal: SURFACE_MATERIAL.metal };
   for (const rig of RIGS) {
     const field = fieldOf(rig);
-    const plain = await panel.draw(litPaint(PLATE, finish, null), field);
-    const grained = await panel.draw(litPaint(PLATE, finish, GRAIN_ONLY), field);
+    const plain = await panel.draw([fillOp(litPaint(PLATE, finish, null))], field);
+    const grained = await panel.draw([fillOp(litPaint(PLATE, finish, GRAIN_ONLY))], field);
     expect(Math.abs(meanLevel(grained) - meanLevel(plain))).toBeLessThan(0.5);
     expect(neighbourContrast(grained)).toBeGreaterThan(neighbourContrast(plain) + VISIBLE_GRAIN);
   }
+  panel.dispose();
+});
+
+test('a mask fades an inset and a fill across the panel', async () => {
+  const panel = createPanel();
+  const field = fieldOf(LIGHT_RIG);
+  const fade: Paint = {
+    kind: 'linear',
+    angle: 90,
+    frame: BOX,
+    stops: [
+      { at: 0, color: [0, 0, 0, 1] },
+      { at: 1, color: [0, 0, 0, 0] },
+    ],
+    repeating: false,
+  };
+  const grey: Paint = { kind: 'solid', color: [0.5, 0.5, 0.5, 1] };
+  const ring: ShadowLayer = { offset: [0, 0], blur: 0, spread: 20, color: [1, 1, 1, 1] };
+  const masked = await panel.draw(
+    [
+      {
+        kind: 'body',
+        layers: [
+          { kind: 'fill', area: BOX, paint: grey, mask: null, blend: 'normal', opacity: 1, blur: 0 },
+          { kind: 'inset', area: BOX, shadow: ring, mask: fade },
+        ],
+        clip: null,
+        covered: null,
+      },
+    ],
+    field
+  );
+  expect(levelAt(masked, 3, 80, GREEN)).toBeGreaterThan(WHITE_LEVEL_MIN);
+  expect(levelAt(masked, 338, 80, GREEN)).toBeLessThan(GREY_LEVEL_MAX);
+  const faded = await panel.draw(
+    [
+      {
+        kind: 'body',
+        layers: [{ kind: 'fill', area: BOX, paint: grey, mask: fade, blend: 'normal', opacity: 1, blur: 0 }],
+        clip: null,
+        covered: null,
+      },
+    ],
+    field
+  );
+  expect(levelAt(faded, 3, 80, GREEN)).toBeGreaterThan(GREY_LEVEL_MIN);
+  expect(levelAt(faded, 338, 80, GREEN)).toBeLessThan(BLACK_LEVEL_MAX);
   panel.dispose();
 });
 
@@ -82,7 +133,7 @@ async function worstDifference(variants: readonly Variant[]): Promise<number> {
   for (const rig of RIGS) {
     const field = fieldOf(rig);
     for (const variant of variants) {
-      const pixels = await panel.draw(variant.paint, field);
+      const pixels = await panel.draw([fillOp(variant.paint)], field);
       for (const [x, y] of POINTS) {
         const expected = variant.expected(field, [x + 0.5, y + 0.5, 0]);
         for (const channel of [0, 1, 2]) {
@@ -113,8 +164,8 @@ function createPanel(): Panel {
   const { width, height } = PANEL;
   created.renderer.resize({ cssWidth: width, cssHeight: height, deviceWidth: width, deviceHeight: height });
   return {
-    draw: async (paint, field) => {
-      frame = { ops: [fillOp(paint)], lights: packLights(field), moving: false };
+    draw: async (ops, field) => {
+      frame = { ops, lights: packLights(field), moving: false };
       const before = painted;
       created.renderer.invalidate();
       for (let wait = 0; wait < FRAME_LIMIT && painted === before; wait++) await nextFrame();

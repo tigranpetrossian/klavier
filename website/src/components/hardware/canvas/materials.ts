@@ -12,6 +12,8 @@ type RecessResponse = { depth: number; highlight: number; shadow: number; softne
 
 type BackdropMaterial = { glow: number };
 
+type SurfaceEdge = { width: number; highlight: number; ambient: number; fade: { start: number; end: number } };
+
 type SurfaceMaterial = {
   color: Color;
   roughness: number;
@@ -19,6 +21,7 @@ type SurfaceMaterial = {
   grain: Grain;
   mottle: Mottle;
   vignette: number;
+  edge: SurfaceEdge;
   shadow: ShadowResponse;
   contact: ContactShadow;
 };
@@ -124,7 +127,7 @@ type KitMaterials = {
   readonly lamp: LampMaterial;
 };
 
-const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', { glow: 0.09 });
+const BACKDROP_MATERIAL = tunable<BackdropMaterial>('kit.backdrop', { glow: 0.3 });
 
 const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   color: '#81847b',
@@ -133,8 +136,9 @@ const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   grain: { size: 0.55, relief: 0.023, tone: 0.07 },
   mottle: { size: 160, amount: 0.015 },
   vignette: 1,
+  edge: { width: 1.5, highlight: 1, ambient: 1, fade: { start: 0.24, end: 0.51 } },
   shadow: { strength: 1, penumbra: 1, reach: 1 },
-  contact: { color: '#00000066', distance: 8, blur: 10 },
+  contact: { color: '#0000004d', distance: 1.5, blur: 14.5 },
 });
 
 const RECESS_MATERIAL = tunable<RecessMaterial>('kit.recess', {
@@ -285,5 +289,6 @@ export type {
   SelectorMaterial,
   ShadowResponse,
   SliderMaterial,
+  SurfaceEdge,
   SurfaceMaterial,
 };

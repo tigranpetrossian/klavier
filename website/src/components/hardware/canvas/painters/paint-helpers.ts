@@ -100,8 +100,8 @@ function lit(albedo: Rgb, finish: Finish, frame: CssBox): Paint {
   };
 }
 
-function inset(area: Shape, layer: ShadowLayer): BodyLayer {
-  return { kind: 'inset', area, shadow: layer };
+function inset(area: Shape, layer: ShadowLayer, mask: Paint | null = null): BodyLayer {
+  return { kind: 'inset', area, shadow: layer, mask };
 }
 
 function at(box: CssBox, fraction: Vector): Vector {

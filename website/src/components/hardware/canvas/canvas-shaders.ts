@@ -495,13 +495,13 @@ vec4 bodyOp(vec2 p, int at) {
   vec4 color = vec4(0.0);
   for (int i = 0; i < count; i++) {
     int kind = int(data[cursor].x);
+    bool masked = data[cursor].y > 0.5;
     Shape area = readShape(cursor + 1);
     int body = cursor + 4;
     if (kind == 1) {
       vec4 settings = data[body];
       int paintAt = body + 1;
       int maskAt = paintAt + paintLength(paintAt);
-      bool masked = settings.w > 0.5;
       cursor = maskAt + (masked ? paintLength(maskAt) : 0);
       vec2 q = localPoint(p, area);
       float alpha = boxAlpha(q, area.half_, cornerRadius(q, area.radii), settings.z, area.rotation) * settings.y;
@@ -512,9 +512,11 @@ vec4 bodyOp(vec2 p, int at) {
       color = mode == 0 ? sourceOver(color, paint * alpha)
         : blendOver(color, paint.a > 0.0 ? paint.rgb / paint.a : vec3(0.0), paint.a * alpha, mode);
     } else {
-      cursor = body + 2;
+      int maskAt = body + 2;
+      cursor = maskAt + (masked ? paintLength(maskAt) : 0);
       float alpha = shadowAlpha(p, area, data[body], true);
       if (alpha <= 0.0) continue;
+      if (masked) alpha *= paintColor(p, maskAt).a;
       color = sourceOver(color, data[body + 1] * alpha * shapeCoverage(p, area));
     }
   }
