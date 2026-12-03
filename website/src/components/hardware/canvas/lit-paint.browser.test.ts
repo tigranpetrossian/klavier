@@ -4,7 +4,15 @@ import type { CssBox, Rgb } from './kit-tokens';
 import { lightField, stageOf, surfaceColor, type LightField, type Point } from './light-model';
 import { LIGHT_RIG, type LightRigSettings } from './light-rig';
 import { SURFACE_MATERIAL } from './materials';
-import { packLights, type Paint, type PaintOp, type ShadowLayer, type Shape, type Texture } from './paint-ops';
+import {
+  packLights,
+  UNTEXTURED,
+  type Paint,
+  type PaintOp,
+  type ShadowLayer,
+  type Shape,
+  type Texture,
+} from './paint-ops';
 
 type Variant = { readonly paint: Paint; readonly expected: (field: LightField, point: Point) => Rgb };
 
@@ -43,9 +51,13 @@ const RIGS: readonly LightRigSettings[] = [
     ambient: { intensity: 0.4, color: '#ccdeff' },
   },
 ];
-const GRAIN_ONLY: Texture = { grain: SURFACE_MATERIAL.grain, mottle: { size: 0, amount: 0 } };
+const GRAIN_ONLY: Texture = { ...UNTEXTURED, grain: SURFACE_MATERIAL.grain };
 const PLATE: Rgb = [0x81 / 255, 0x84 / 255, 0x7b / 255];
 const VISIBLE_GRAIN = 0.5;
+const RING_SPACING = 4;
+const RING_WIDTH = 3;
+const RING_DEPTH = 0.5;
+const VISIBLE_RINGS = 1;
 const LEVELS = 255;
 const FRAME_LIMIT = 600;
 const CHANNELS = 4;
@@ -77,6 +89,18 @@ test('grain textures the panel without moving its average colour', async () => {
     expect(Math.abs(meanLevel(grained) - meanLevel(plain))).toBeLessThan(0.5);
     expect(neighbourContrast(grained)).toBeGreaterThan(neighbourContrast(plain) + VISIBLE_GRAIN);
   }
+  panel.dispose();
+});
+
+test('rings groove the panel only once they have depth', async () => {
+  const panel = createPanel();
+  const field = fieldOf(LIGHT_RIG);
+  const finish = { roughness: 0.5, metal: 0 };
+  const plain = await panel.draw([fillOp(litPaint(PLATE, finish, null))], field);
+  const shallow = await panel.draw([fillOp(litPaint(PLATE, finish, ringed(0)))], field);
+  const grooved = await panel.draw([fillOp(litPaint(PLATE, finish, ringed(RING_DEPTH)))], field);
+  expect(shallow.levels).toEqual(plain.levels);
+  expect(neighbourContrast(grooved)).toBeGreaterThan(neighbourContrast(plain) + VISIBLE_RINGS);
   panel.dispose();
 });
 
@@ -182,6 +206,10 @@ function createPanel(): Panel {
 
 function litPaint(albedo: Rgb, finish: { roughness: number; metal: number }, texture: Texture | null): Paint {
   return { kind: 'lit', albedo: [...albedo, 1], ...finish, dome: 0, height: 0, frame: BOX, texture };
+}
+
+function ringed(depth: number): Texture {
+  return { ...UNTEXTURED, rings: { spacing: RING_SPACING, width: RING_WIDTH, depth } };
 }
 
 function fieldOf(rig: LightRigSettings): LightField {

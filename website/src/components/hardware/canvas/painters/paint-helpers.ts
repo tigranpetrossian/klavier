@@ -1,7 +1,7 @@
 import { parseColor, type CssBox, type Rgb, type Rgba } from '../kit-tokens';
 import { lightsAt, mixOklab, type LightField, type LocalLight, type LocalLights, type Vector } from '../light-model';
 import type { ContactShadow, ShadowResponse } from '../materials';
-import type { BodyLayer, GradientStop, Paint, ShadowLayer, Shape } from '../paint-ops';
+import type { BodyLayer, GradientStop, Paint, ShadowLayer, Shape, Texture } from '../paint-ops';
 
 type Stop = readonly [at: number, color: Rgba];
 
@@ -87,7 +87,7 @@ function conic(center: Vector, from: number, list: readonly GradientStop[], repe
   return { kind: 'conic', center, from, stops: list, repeating };
 }
 
-function lit(albedo: Rgb, finish: Finish, frame: CssBox): Paint {
+function lit(albedo: Rgb, finish: Finish, frame: CssBox, texture: Texture | null = null): Paint {
   return {
     kind: 'lit',
     albedo: opaque(albedo),
@@ -96,7 +96,7 @@ function lit(albedo: Rgb, finish: Finish, frame: CssBox): Paint {
     dome: finish.dome,
     height: 0,
     frame,
-    texture: null,
+    texture,
   };
 }
 

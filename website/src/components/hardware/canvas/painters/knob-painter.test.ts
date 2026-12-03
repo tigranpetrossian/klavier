@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lightField, stageOf, type LightField } from '../light-model';
 import { LIGHT_RIG, type LightRigSettings } from '../light-rig';
-import { KNOB_MATERIAL, RECESS_MATERIAL } from '../materials';
+import { KNOB_MATERIAL, RECESS_MATERIAL, type KnobMaterial } from '../materials';
 import type { Shape } from '../paint-ops';
 import { paintKnob, type KnobDial } from './knob-painter';
 
@@ -10,6 +10,11 @@ const PADDING: Shape = { x: 103, y: 103, width: 82, height: 82, radii: [41, 41, 
 const BOXES = { border: BORDER, padding: PADDING, margin: 0, marks: [] };
 
 const PANEL = { x: 36, y: 36, width: 1368, height: 600 };
+const STILL_DIAL: KnobDial = { turn: 0.5, scale: 'none', sweep: 270, dots: 11 };
+const NARROW_SPREAD = 0.3;
+const WIDE_SPREAD = 3;
+const HIGHLIGHT_TAIL = 1;
+const HIGHLIGHT_LEAD = 7;
 
 describe('paintKnob', () => {
   it('lights the arc up to the turn and the dots it has passed', () => {
@@ -33,7 +38,23 @@ describe('paintKnob', () => {
     expect(original).toHaveLength(2);
     expect(capFills(paint(shadowed, dial))).toEqual(original);
   });
+
+  it('widens the brush highlight with its spread and keeps the stops in turn order', () => {
+    const narrow = brushPositions(NARROW_SPREAD);
+    const wide = brushPositions(WIDE_SPREAD);
+    expect(wide[HIGHLIGHT_TAIL]).toBeGreaterThan(narrow[HIGHLIGHT_TAIL] ?? 1);
+    expect(wide[HIGHLIGHT_LEAD]).toBeLessThan(narrow[HIGHLIGHT_LEAD] ?? 0);
+    for (const positions of [narrow, wide]) expect(positions).toEqual(positions.toSorted((a, b) => a - b));
+  });
 });
+
+function brushPositions(spread: number): number[] {
+  const material = { ...KNOB_MATERIAL, brush: { ...KNOB_MATERIAL.brush, spread } };
+  const brush = capFills(paint(LIGHT_RIG, STILL_DIAL, material)).find(
+    (layer) => layer.kind === 'fill' && layer.paint.kind === 'conic'
+  );
+  return brush?.kind === 'fill' && brush.paint.kind === 'conic' ? brush.paint.stops.map((stop) => stop.at) : [];
+}
 
 function capFills(ops: ReturnType<typeof paint>) {
   return ops.flatMap((op) =>
@@ -41,10 +62,10 @@ function capFills(ops: ReturnType<typeof paint>) {
   );
 }
 
-function paint(settings: LightRigSettings, dial: KnobDial) {
+function paint(settings: LightRigSettings, dial: KnobDial, material: KnobMaterial = KNOB_MATERIAL) {
   return paintKnob(BOXES, dial, {
     light: field(settings),
-    material: KNOB_MATERIAL,
+    material,
     recess: RECESS_MATERIAL,
     surface: [0.5, 0.52, 0.47],
     ink: [0.93, 0.95, 0.91],

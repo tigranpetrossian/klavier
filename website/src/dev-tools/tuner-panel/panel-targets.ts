@@ -37,6 +37,9 @@ const SCREEN = 'kit.screen';
 const METER = 'kit.meter';
 const LAMP = 'kit.lamp';
 const STRENGTH_MAX = 2;
+const BRUSH_MAX = 3;
+const BRUSH_SPREAD_MIN = 0.2;
+const BRUSH_SPREAD_MAX = 3;
 const MULTIPLIER_MAX = 4;
 const EDGE_WIDTH: NumberFormat = { min: 0, max: 3, step: 0.05 };
 const EXPOSURE: NumberFormat = { min: -1, max: 1, step: 0.1, suffix: 'EV' };
@@ -146,14 +149,7 @@ const SURFACE_TARGET: TargetSpec = {
             slider('Vignette', field(SURFACE, 'vignette'), fine(STRENGTH_MAX)),
           ],
         },
-        {
-          title: 'Grain',
-          rows: [
-            slider('Size', field(SURFACE, 'grain.size'), GRAIN_SIZE),
-            slider('Relief', field(SURFACE, 'grain.relief'), GRAIN_RELIEF),
-            slider('Tone', field(SURFACE, 'grain.tone'), TEXTURE_TONE),
-          ],
-        },
+        grainSection(SURFACE),
         {
           title: 'Mottle',
           rows: [
@@ -213,11 +209,25 @@ const KNOB_TARGET: TargetSpec = {
             color('Color', field(KNOB, 'cap')),
             slider('Roughness', field(KNOB, 'roughness'), fine(1)),
             slider('Dome', field(KNOB, 'dome'), fine(STRENGTH_MAX)),
-            slider('Brushed', field(KNOB, 'brushed'), fine(1.5)),
-            color('Brush dark', field(KNOB, 'brushDark')),
-            slider('Streaks', field(KNOB, 'streaks'), fine(STRENGTH_MAX)),
           ],
         },
+        {
+          title: 'Brushing',
+          rows: [
+            slider('Light', field(KNOB, 'brush.light'), fine(BRUSH_MAX)),
+            slider('Dark', field(KNOB, 'brush.dark'), fine(BRUSH_MAX)),
+            slider('Spread', field(KNOB, 'brush.spread'), times(BRUSH_SPREAD_MAX, BRUSH_SPREAD_MIN)),
+          ],
+        },
+        {
+          title: 'Rings',
+          rows: [
+            slider('Spacing', field(KNOB, 'rings.spacing'), px(0.5, 8, 0.25)),
+            slider('Width', field(KNOB, 'rings.width'), px(0.25, 8, 0.25)),
+            slider('Depth', field(KNOB, 'rings.depth'), px(0, 1, 0.01)),
+          ],
+        },
+        grainSection(KNOB),
         edgesSection(KNOB),
       ],
     },
@@ -591,6 +601,17 @@ function contactSection(id: string, contact: string, size: NumberFormat, title =
       color('Color', field(id, `${contact}.color`)),
       slider('Distance', field(id, `${contact}.distance`), size),
       slider('Blur', field(id, `${contact}.blur`), size),
+    ],
+  };
+}
+
+function grainSection(id: string): SectionSpec {
+  return {
+    title: 'Grain',
+    rows: [
+      slider('Size', field(id, 'grain.size'), GRAIN_SIZE),
+      slider('Relief', field(id, 'grain.relief'), GRAIN_RELIEF),
+      slider('Tone', field(id, 'grain.tone'), TEXTURE_TONE),
     ],
   };
 }

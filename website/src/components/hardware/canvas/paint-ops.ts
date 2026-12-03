@@ -16,7 +16,9 @@ type Grain = { readonly size: number; readonly relief: number; readonly tone: nu
 
 type Mottle = { readonly size: number; readonly amount: number };
 
-type Texture = { readonly grain: Grain; readonly mottle: Mottle };
+type Rings = { readonly spacing: number; readonly width: number; readonly depth: number };
+
+type Texture = { readonly grain: Grain; readonly mottle: Mottle; readonly rings: Rings };
 
 type Paint =
   | { readonly kind: 'solid'; readonly color: Rgba }
@@ -127,7 +129,11 @@ const VISIBLE_ALPHA = 0.5 / 255;
 const HALF_PLANE_PEAK = 0.5;
 const NO_SHAPE = 0;
 const WITH_SHAPE = 1;
-const UNTEXTURED: Texture = { grain: { size: 0, relief: 0, tone: 0 }, mottle: { size: 0, amount: 0 } };
+const UNTEXTURED: Texture = {
+  grain: { size: 0, relief: 0, tone: 0 },
+  mottle: { size: 0, amount: 0 },
+  rings: { spacing: 0, width: 0, depth: 0 },
+};
 
 function packOps(ops: readonly PaintOp[]): PackedOp[] {
   const writer = vectorWriter(FRAME_VECTORS);
@@ -247,9 +253,10 @@ function writePaint(writer: VectorWriter, paint: Paint): void {
   }
 }
 
-function writeTexture(writer: VectorWriter, { grain, mottle }: Texture): void {
+function writeTexture(writer: VectorWriter, { grain, mottle, rings }: Texture): void {
   writer.push(Math.max(0, grain.size), grain.relief, grain.tone, 0);
   writer.push(Math.max(0, mottle.size), mottle.amount, 0, 0);
+  writer.push(Math.max(0, rings.spacing), Math.max(0, rings.width), Math.max(0, rings.depth), 0);
 }
 
 function writeShape(writer: VectorWriter, shape: Shape): void {
@@ -386,7 +393,7 @@ function doubled(values: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
   return grown;
 }
 
-export { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, packLights, packOps, SIGMA_PER_BLUR };
+export { LIGHT_VECTORS, MAX_LIGHTS, MAX_OP_VECTORS, packLights, packOps, SIGMA_PER_BLUR, UNTEXTURED };
 export type {
   Blend,
   BodyLayer,
@@ -399,6 +406,7 @@ export type {
   PackedOp,
   Paint,
   PaintOp,
+  Rings,
   ShadowLayer,
   ShadowOp,
   Shape,

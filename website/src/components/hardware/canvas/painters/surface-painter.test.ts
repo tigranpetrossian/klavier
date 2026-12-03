@@ -66,7 +66,7 @@ describe('paintSurface', () => {
     const [top] = body?.kind === 'body' ? body.layers : [];
     const surfacePaint = top?.kind === 'fill' && top.paint.kind === 'lit' ? top.paint : null;
     expect(surfacePaint?.metal).toBe(SURFACE_MATERIAL.metal);
-    expect(surfacePaint?.texture).toEqual({ grain: SURFACE_MATERIAL.grain, mottle: SURFACE_MATERIAL.mottle });
+    expect(surfacePaint?.texture).toMatchObject({ grain: SURFACE_MATERIAL.grain, mottle: SURFACE_MATERIAL.mottle });
   });
 });
 

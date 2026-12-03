@@ -1,7 +1,7 @@
 import type { Rgb, Rgba } from '../kit-tokens';
 import type { LightField, LocalLight, Vector } from '../light-model';
 import type { KnobMaterial, RecessMaterial } from '../materials';
-import type { BodyLayer, PaintOp, ShadowLayer, Shape, StrokeGlow } from '../paint-ops';
+import { UNTEXTURED, type BodyLayer, type PaintOp, type ShadowLayer, type Shape, type StrokeGlow } from '../paint-ops';
 import type { PartBoxes } from '../canvas-registry';
 import {
   conic,
@@ -25,6 +25,7 @@ import {
   WHITE,
   withAlpha,
   type Drop,
+  type Stop,
 } from './paint-helpers';
 import { recessEdges, recessLook, recessRing, type Recess } from './recess-painter';
 
@@ -62,14 +63,9 @@ const BRUSH: readonly (readonly [degrees: number, tone: 'hi' | 'lo', alpha: numb
   [320, 'lo', 0.08],
   [360, 'hi', 0.62],
 ];
-const STREAKS: readonly (readonly [degrees: number, tone: 'hi' | 'lo' | 'none'])[] = [
-  [0, 'hi'],
-  [0.7, 'none'],
-  [1.3, 'lo'],
-  [2.2, 'none'],
-  [3.1, 'hi'],
-];
-const STREAK_ALPHA = 0.09;
+const BRUSH_HIGHLIGHT_PEAKS: readonly number[] = [0, 178, 360];
+const BRUSH_SPREAD_FLOOR = 0.05;
+const BRUSH_DARK = rgbOf('#232521');
 const CAST_DROPS: readonly Drop[] = [
   { distance: 1, blur: 1.4, alpha: 0.42 },
   { distance: 2.2, blur: 3, alpha: 0.26 },
@@ -135,8 +131,10 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
         )
       )
     ),
-    fill(padding, lit(rgbOf(material.cap), material, padding)),
-    ...streaks(padding, center, main, light, material),
+    fill(
+      padding,
+      lit(rgbOf(material.cap), material, padding, { ...UNTEXTURED, grain: material.grain, rings: material.rings })
+    ),
     fill(padding, conic(center, main.angle, brushStops(main, light, material))),
     ...lights.flatMap((term) => bevels(padding, term, light, material)).toReversed(),
   ];
@@ -149,36 +147,30 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
 }
 
 function brushStops(main: LocalLight, light: LightField, material: KnobMaterial) {
-  const hi = material.brushed * highlightOf(main, light);
-  const lo = material.brushed * main.weight;
-  const dark = rgbOf(material.brushDark);
+  const { brush } = material;
+  const hi = brush.light * highlightOf(main, light);
+  const lo = brush.dark * main.weight;
+  const spread = Math.max(brush.spread, BRUSH_SPREAD_FLOOR);
   return stops(
-    ...BRUSH.map(([degrees, tone, alpha]): [number, Rgba] => [
-      degrees / FULL_TURN,
-      tone === 'hi' ? withAlpha(main.color, hi * alpha) : withAlpha(dark, lo * alpha),
+    ...BRUSH.map(([degrees, tone, alpha]): Stop => [
+      spreadAngle(degrees, spread) / FULL_TURN,
+      tone === 'hi' ? withAlpha(main.color, hi * alpha) : withAlpha(BRUSH_DARK, lo * alpha),
     ])
   );
 }
 
-function streaks(padding: Shape, center: Vector, main: LocalLight, light: LightField, material: KnobMaterial) {
-  if (material.streaks <= 0) return [];
-  const alpha = STREAK_ALPHA * material.streaks;
-  return [
-    fill(
-      padding,
-      conic(
-        center,
-        main.angle,
-        stops(
-          ...STREAKS.map(([degrees, tone]): [number, Rgba] => [
-            degrees / FULL_TURN,
-            tone === 'none' ? TRANSPARENT : withAlpha(tone === 'hi' ? main.color : rgbOf(material.brushDark), alpha),
-          ])
-        ),
-        true
-      )
-    ),
-  ];
+function spreadAngle(degrees: number, spread: number): number {
+  const next = BRUSH_HIGHLIGHT_PEAKS.findIndex((peak) => peak >= degrees);
+  const from = BRUSH_HIGHLIGHT_PEAKS[next - 1];
+  const to = BRUSH_HIGHLIGHT_PEAKS[next];
+  if (from === undefined || to === undefined) return degrees;
+  const half = (to - from) / 2;
+  if (degrees - from <= half) return from + half * stretchFromPeak((degrees - from) / half, spread);
+  return to - half * stretchFromPeak((to - degrees) / half, spread);
+}
+
+function stretchFromPeak(fraction: number, spread: number): number {
+  return (spread * fraction) / (1 + (spread - 1) * fraction);
 }
 
 function bevels(padding: Shape, term: LocalLight, light: LightField, material: KnobMaterial): BodyLayer[] {

@@ -1,7 +1,7 @@
 import type { Rgba } from '../kit-tokens';
 import type { LightField, LocalLight, LocalLights } from '../light-model';
 import type { SurfaceEdge, SurfaceMaterial } from '../materials';
-import type { BodyLayer, Paint, PaintOp, ShadowLayer, Shape } from '../paint-ops';
+import { UNTEXTURED, type BodyLayer, type Paint, type PaintOp, type ShadowLayer, type Shape } from '../paint-ops';
 import {
   BLACK,
   dropShadows,
@@ -81,7 +81,7 @@ function surfacePaint(box: Shape, material: SurfaceMaterial): Paint {
     dome: 0,
     height: 0,
     frame: box,
-    texture: { grain: material.grain, mottle: material.mottle },
+    texture: { ...UNTEXTURED, grain: material.grain, mottle: material.mottle },
   };
 }
 

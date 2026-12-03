@@ -49,6 +49,8 @@ const GRAIN_FINE_SEED = 0x9e37;
 const GRAIN_COARSE_SEED = 0x7f4a;
 const MOTTLE_SEED = 0x3c6e;
 const MOTTLE_OCTAVES = 3;
+const RING_SEED = 0x51d3;
+const RING_DEPTH_SPREAD = 0.4;
 
 const VERTEX_SHADER = `#version 300 es
 uniform vec2 uCanvasSize;
@@ -102,6 +104,9 @@ const uint GRAIN_FINE_SEED = ${GRAIN_FINE_SEED}u;
 const uint GRAIN_COARSE_SEED = ${GRAIN_COARSE_SEED}u;
 const uint MOTTLE_SEED = ${MOTTLE_SEED}u;
 const int MOTTLE_OCTAVES = ${MOTTLE_OCTAVES};
+const uint RING_SEED = ${RING_SEED}u;
+const float RING_DEPTH_SPREAD = ${RING_DEPTH_SPREAD.toFixed(4)};
+const float HASH_TO_UNIT = ${(1 / 2 ** 32).toExponential()};
 const float GL_X[4] = float[4](0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363);
 const float GL_W[4] = float[4](0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763);
 
@@ -390,12 +395,29 @@ float mottleAt(vec2 p, float size) {
   return sum / sqrt(power);
 }
 
+float ringHeight(float radius, vec4 rings) {
+  float index = floor(radius / rings.x);
+  float across = (radius - index * rings.x) / min(rings.y, rings.x);
+  if (across >= 1.0) return 0.0;
+  float cut = 1.0 - RING_DEPTH_SPREAD * float(cellHash(ivec2(int(index), 0), RING_SEED)) * HASH_TO_UNIT;
+  return -rings.z * cut * 0.5 * (1.0 - cos(2.0 * PI * across));
+}
+
+vec2 ringSlope(vec2 local, vec4 rings) {
+  float radius = length(local);
+  float footprint = 1.0 / uScale;
+  float inner = max(radius - 0.5 * footprint, 0.0);
+  float rise = ringHeight(inner + footprint, rings) - ringHeight(inner, rings);
+  return rise / footprint * local / max(radius, 1e-6);
+}
+
 vec4 litColor(vec2 p, int at) {
   vec4 albedo = data[at + 1];
   vec4 surface = data[at + 2];
   vec4 frame = data[at + 3];
   vec4 grain = data[at + 4];
   vec4 mottle = data[at + 5];
+  vec4 rings = data[at + 6];
   vec2 local = p - frame.xy;
   vec3 normal = surface.y == 0.0 ? vec3(0.0, 0.0, 1.0)
     : normalize(vec3(surface.y * local / max(max(frame.z, frame.w), 1e-6), 1.0));
@@ -408,6 +430,9 @@ vec4 litColor(vec2 p, int at) {
     roughness = sqrt(roughness * roughness + 2.0 * grain.y * grain.y * bumps.unresolved);
   }
   if (mottle.x > 0.0) base *= exp2(mottle.y * mottleAt(local, mottle.x));
+  if (rings.x > 0.0 && rings.y > 0.0 && rings.z > 0.0) {
+    normal = normalize(vec3(normal.xy - ringSlope(local, rings) * normal.z, normal.z));
+  }
   float metal = clamp(surface.w, 0.0, 1.0);
   vec3 point = vec3(p, surface.z);
   vec3 view = normalize(lights[0].xyz - point);
@@ -459,7 +484,7 @@ vec4 paintColor(vec2 p, int at) {
 int paintLength(int at) {
   int kind = int(data[at].x);
   if (kind == 0) return 2;
-  if (kind == 4) return 6;
+  if (kind == 4) return 7;
   return 3 + int(data[at].y) * 2;
 }
 

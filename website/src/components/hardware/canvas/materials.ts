@@ -1,4 +1,4 @@
-import type { Grain, Mottle } from './paint-ops';
+import type { Grain, Mottle, Rings } from './paint-ops';
 import type { Tween } from './part-motion';
 import { tunable, type Color } from '@/lib/tuner/tunable';
 
@@ -60,6 +60,8 @@ type KnobPointer = { color: Color; length: number; width: number; inset: number 
 
 type KnobScale = { gap: number; arcWidth: number; dotSize: number; printed: number };
 
+type KnobBrush = { light: number; dark: number; spread: number };
+
 type KnobMaterial = {
   cap: Color;
   wall: Color;
@@ -71,9 +73,9 @@ type KnobMaterial = {
   edge: EdgeResponse;
   wallShade: number;
   bevel: number;
-  brushed: number;
-  brushDark: Color;
-  streaks: number;
+  brush: KnobBrush;
+  rings: Rings;
+  grain: Grain;
   pointer: KnobPointer;
   scale: KnobScale;
   hole: RecessResponse;
@@ -188,9 +190,9 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
   edge: { highlight: 1, shadow: 1 },
   wallShade: 0.6,
   bevel: 0.5,
-  brushed: 1.25,
-  brushDark: '#232521',
-  streaks: 0,
+  brush: { light: 0.95, dark: 1.35, spread: 1 },
+  rings: { spacing: 1, width: 1.5, depth: 0.08 },
+  grain: { size: 0.35, relief: 0.026, tone: 0.055 },
   pointer: { color: '#f6f5f0', length: 0.19, width: 0.024, inset: 0.09 },
   scale: { gap: 9, arcWidth: 2, dotSize: 2.5, printed: 0.5 },
   hole: { depth: 1.15, highlight: 0.2, shadow: 1.15, softness: 1 },
@@ -200,14 +202,14 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
 const SLIDER_MATERIAL = tunable<SliderMaterial>('kit.slider', {
   cap: '#c3bcb9',
   wall: '#6f6b65',
-  line: '#b8b8b8',
+  line: '#d1d1d1',
   roughness: 1,
   dome: 0,
   shadow: { strength: 0.3, penumbra: 1, reach: 3 },
   contact: { color: '#34363299', distance: 0.4, blur: 0.6 },
-  edge: { highlight: 1, shadow: 1 },
-  bevel: 2,
-  scoop: 1,
+  edge: { highlight: 1, shadow: 0.9 },
+  bevel: 1.75,
+  scoop: 1.58,
   ridges: 0.7,
   tickOpacity: 0.75,
   stripWidth: 2,
@@ -279,6 +281,7 @@ export type {
   KeyBayMaterial,
   KeyMaterial,
   KitMaterials,
+  KnobBrush,
   KnobMaterial,
   KnobPointer,
   KnobScale,
