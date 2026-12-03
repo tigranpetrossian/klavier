@@ -150,11 +150,12 @@ function paintKnob(boxes: PartBoxes, dial: KnobDial, scene: KnobScene): PaintOp[
 
 function brushStops(main: LocalLight, light: LightField, material: KnobMaterial) {
   const hi = material.brushed * highlightOf(main, light);
-  const lo = material.brushed * shadeOf(main, light);
+  const lo = material.brushed * main.weight;
+  const dark = rgbOf(material.brushDark);
   return stops(
     ...BRUSH.map(([degrees, tone, alpha]): [number, Rgba] => [
       degrees / FULL_TURN,
-      tone === 'hi' ? withAlpha(main.color, hi * alpha) : withAlpha(light.shadow.color, lo * alpha),
+      tone === 'hi' ? withAlpha(main.color, hi * alpha) : withAlpha(dark, lo * alpha),
     ])
   );
 }
@@ -171,7 +172,7 @@ function streaks(padding: Shape, center: Vector, main: LocalLight, light: LightF
         stops(
           ...STREAKS.map(([degrees, tone]): [number, Rgba] => [
             degrees / FULL_TURN,
-            tone === 'none' ? TRANSPARENT : withAlpha(tone === 'hi' ? main.color : light.shadow.color, alpha),
+            tone === 'none' ? TRANSPARENT : withAlpha(tone === 'hi' ? main.color : rgbOf(material.brushDark), alpha),
           ])
         ),
         true

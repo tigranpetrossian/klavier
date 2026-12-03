@@ -72,6 +72,7 @@ type KnobMaterial = {
   wallShade: number;
   bevel: number;
   brushed: number;
+  brushDark: Color;
   streaks: number;
   pointer: KnobPointer;
   scale: KnobScale;
@@ -187,7 +188,8 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
   edge: { highlight: 1, shadow: 1 },
   wallShade: 0.6,
   bevel: 0.5,
-  brushed: 1.2,
+  brushed: 1.25,
+  brushDark: '#232521',
   streaks: 0,
   pointer: { color: '#f6f5f0', length: 0.19, width: 0.024, inset: 0.09 },
   scale: { gap: 9, arcWidth: 2, dotSize: 2.5, printed: 0.5 },

@@ -25,7 +25,21 @@ describe('paintKnob', () => {
     const [, , pointer] = paint(LIGHT_RIG, { turn: 1, scale: 'none', sweep: 270, dots: 11 });
     expect(pointer?.kind === 'shadow' && pointer.shape.rotation).toBe(135);
   });
+
+  it('keeps the cap fills the same whatever the scene shadows are', () => {
+    const dial: KnobDial = { turn: 0.5, scale: 'none', sweep: 270, dots: 11 };
+    const shadowed: LightRigSettings = { ...LIGHT_RIG, shadows: 2, shadow: { ...LIGHT_RIG.shadow, color: '#ff0000' } };
+    const original = capFills(paint(LIGHT_RIG, dial));
+    expect(original).toHaveLength(2);
+    expect(capFills(paint(shadowed, dial))).toEqual(original);
+  });
 });
+
+function capFills(ops: ReturnType<typeof paint>) {
+  return ops.flatMap((op) =>
+    op.kind === 'body' ? op.layers.filter((layer) => layer.kind === 'fill' && layer.area === PADDING) : []
+  );
+}
 
 function paint(settings: LightRigSettings, dial: KnobDial) {
   return paintKnob(BOXES, dial, {

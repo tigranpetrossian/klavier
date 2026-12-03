@@ -214,6 +214,7 @@ const KNOB_TARGET: TargetSpec = {
             slider('Roughness', field(KNOB, 'roughness'), fine(1)),
             slider('Dome', field(KNOB, 'dome'), fine(STRENGTH_MAX)),
             slider('Brushed', field(KNOB, 'brushed'), fine(1.5)),
+            color('Brush dark', field(KNOB, 'brushDark')),
             slider('Streaks', field(KNOB, 'streaks'), fine(STRENGTH_MAX)),
           ],
         },
