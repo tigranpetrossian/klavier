@@ -188,7 +188,7 @@ const KNOB_MATERIAL = tunable<KnobMaterial>('kit.knob', {
   shadow: { strength: 1.53, penumbra: 1.05, reach: 0.05 },
   contact: { color: '#34363299', distance: 0.3, blur: 0.5 },
   edge: { highlight: 1, shadow: 1 },
-  wallShade: 0.6,
+  wallShade: 0.72,
   bevel: 0.5,
   brush: { light: 0.95, dark: 1.35, spread: 1 },
   rings: { spacing: 1, width: 1.5, depth: 0.08 },
