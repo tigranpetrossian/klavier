@@ -9,18 +9,16 @@
   height: var(--size);
   border: calc(var(--size) * var(--knob-wall)) solid transparent;
   border-radius: 50%;
-  cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-.hw-Knob[data-dragging] {
-  cursor: grabbing;
-}
-
-.hw-Knob[data-disabled] {
-  cursor: default;
+[data-canvas='ready'] .hw-Knob[data-scale]::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * (var(--size) * (var(--knob-wall) + var(--knob-hole)) + 2 * var(--knob-scale-gap)));
+  border-radius: 50%;
 }
 
 .hw-Knob:has(.hw-KnobInput:focus-visible),

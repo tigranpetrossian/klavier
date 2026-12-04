@@ -40,6 +40,7 @@ function projectKit({ rig, materials }: KitSettings): KitProjection {
     '--lamp-color': rig.lamp.color,
     '--lamp-core': `color-mix(in oklab, ${rig.lamp.color} ${LAMP_CORE_SHARE}, white)`,
     '--knob-hole': String(materials.knob.holeSize),
+    '--knob-scale-gap': `${materials.knob.scale.gap}px`,
     '--flat-edge': rig.shadow.color,
     '--flat-surface': lit(materials.surface.color, materials.surface.roughness, materials.surface.metal),
     '--flat-recess': materials.recess.floor,
