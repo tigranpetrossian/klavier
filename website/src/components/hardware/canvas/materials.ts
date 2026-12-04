@@ -141,7 +141,7 @@ const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   vignette: 1,
   edge: { width: 1.5, highlight: 1, ambient: 1, fade: { start: 0.24, end: 0.51 } },
   shadow: { strength: 1, penumbra: 1, reach: 1 },
-  contact: { color: '#0000004d', distance: 1.5, blur: 14.5 },
+  contact: { color: '#0000003d', distance: 3.5, blur: 14.5 },
 });
 
 const RECESS_MATERIAL = tunable<RecessMaterial>('kit.recess', {
