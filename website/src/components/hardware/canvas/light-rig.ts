@@ -54,7 +54,7 @@ const LIGHT_RIG = tunable<LightRigSettings>('light.rig', {
   },
   ambient: { intensity: 0.4, color: '#f0f2ee' },
   shadow: { color: '#343632', depth: 1, occlusion: 1 },
-  lamp: { color: '#e76026', glow: 0.1, idleTint: 0.14 },
+  lamp: { color: 'oklch(0.6528 0.225 40.99)', glow: 0.1, idleTint: 0.14 },
 });
 
 export { LIGHT_RIG };

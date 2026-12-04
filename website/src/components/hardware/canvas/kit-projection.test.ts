@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { projectKit, projectShade } from './kit-projection';
+import { parseColor } from './kit-tokens';
 import { LIGHT_RIG } from './light-rig';
 import { readKitMaterials } from './materials';
 import type { Color } from '@/lib/tuner/tunable';
@@ -54,5 +55,5 @@ describe('projectShade', () => {
 });
 
 function level(color: string | undefined): number {
-  return Number.parseInt(color?.slice(1, 3) ?? '0', 16);
+  return parseColor(color ?? '')?.[0] ?? 0;
 }

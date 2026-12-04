@@ -38,10 +38,12 @@ const CONTEXT_ATTRIBUTES: WebGLContextAttributes = {
   premultipliedAlpha: true,
   preserveDrawingBuffer: true,
 };
+const DRAWING_BUFFER_COLOR_SPACE: PredefinedColorSpace = 'display-p3';
 
 function createCanvasRenderer(canvas: HTMLCanvasElement, options: CanvasRendererOptions): RendererResult {
   const gl = canvas.getContext('webgl2', { ...CONTEXT_ATTRIBUTES, alpha: options.transparent });
   if (gl === null) return { ok: false, reason: 'no-webgl2' };
+  gl.drawingBufferColorSpace = DRAWING_BUFFER_COLOR_SPACE;
   const gpu: GpuState = { program: null, linked: false };
   let size: CanvasSize | null = null;
   let requested = false;

@@ -1,3 +1,4 @@
+import { converter, interpolate, type P3 } from 'culori/fn';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseColor, type CssBox, type Rgb } from './kit-tokens';
@@ -43,7 +44,9 @@ const AUTHORED_RIG: LightRigSettings = {
   fill: { ...LIGHT_RIG.fill, enabled: false },
   ambient: { ...LIGHT_RIG.ambient, intensity: 0.4 },
 };
-const LUMINANCE: Rgb = [0.2126, 0.7152, 0.0722];
+const LUMINANCE: Rgb = [0.2289745641, 0.6917385218, 0.0792869141];
+const P3_RED_ORANGE: Rgb = [0.9, 0.35, 0.1];
+const P3_SKY_BLUE: Rgb = [0.2, 0.55, 0.85];
 const PANEL_POINTS: Point[] = Array.from({ length: 13 * 6 }, (_, index) => [
   PANEL.x + ((index % 13) * PANEL.width) / 12,
   PANEL.y + (Math.floor(index / 13) * PANEL.height) / 5,
@@ -65,6 +68,9 @@ const RIGS = fc.record({
   keyColor: fc.constantFrom(...COLORS),
   ambientColor: fc.constantFrom(...COLORS),
 });
+
+const toP3 = converter('p3');
+const toSrgb = converter('rgb');
 
 describe('lightField', () => {
   it('lights the default rig from the key light alone until the fill is switched on', () => {
@@ -113,7 +119,7 @@ describe('lightField', () => {
 
   it('paints highlights in the authored light color', () => {
     const [main] = lightsAt(field({ ...LIGHT_RIG, key: { ...LIGHT_RIG.key, color: '#f0f2ee' } }), CENTER);
-    expect(main.color.map((channel) => Math.round(channel * 255))).toEqual([0xf0, 0xf2, 0xee]);
+    expect(main.color.map(level)).toEqual(parseColor('#f0f2ee')?.slice(0, 3).map(level));
   });
 });
 
@@ -302,8 +308,15 @@ describe('surfaceColor', () => {
 
 describe('mixOklab', () => {
   it('matches the pixels Chrome renders for color-mix(in oklab)', () => {
-    expect(mixedLevels([0xe7, 0x60, 0x26], 0.6)).toEqual([252, 194, 173]);
-    expect(mixedLevels([0x17, 0x19, 0x16], 0.09)).toEqual([40, 42, 39]);
+    expect(mixedLevels('#e76026', 0.6)).toEqual([252, 194, 173]);
+    expect(mixedLevels('#171916', 0.09)).toEqual([40, 42, 39]);
+  });
+
+  it('mixes Display P3 colors the way OKLab interpolation does', () => {
+    for (const amount of [0.25, 0.5, 0.75]) {
+      const { r, g, b } = toP3(interpolate([p3(P3_RED_ORANGE), p3(P3_SKY_BLUE)], 'oklab')(amount));
+      expect(mixOklab(P3_RED_ORANGE, P3_SKY_BLUE, amount)).toEqual([r, g, b].map((value) => expect.closeTo(value, 6)));
+    }
   });
 });
 
@@ -384,7 +397,18 @@ function scaledBox(box: CssBox, by: number): CssBox {
   return { x: box.x * by, y: box.y * by, width: box.width * by, height: box.height * by };
 }
 
-function mixedLevels(levels: readonly [number, number, number], towardWhite: number): number[] {
-  const [red, green, blue] = levels.map((level) => level / 255);
-  return mixOklab([red, green, blue], [1, 1, 1], towardWhite).map((channel) => Math.round(channel * 255));
+function mixedLevels(color: Color, towardWhite: number): number[] {
+  const parsed = parseColor(color);
+  if (parsed === null) throw new Error('unreadable color');
+  const [r, g, b] = mixOklab([parsed[0], parsed[1], parsed[2]], [1, 1, 1], towardWhite);
+  const srgb = toSrgb(p3([r, g, b]));
+  return [srgb.r, srgb.g, srgb.b].map(level);
+}
+
+function p3([r, g, b]: Rgb): P3 {
+  return { mode: 'p3', r, g, b };
+}
+
+function level(channel: number): number {
+  return Math.round(channel * 255);
 }

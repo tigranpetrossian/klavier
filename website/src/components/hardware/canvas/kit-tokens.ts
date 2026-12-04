@@ -7,6 +7,7 @@ import {
   modeLrgb,
   modeOklab,
   modeOklch,
+  modeP3,
   modeRgb,
   parse,
   useMode as registerColorMode,
@@ -28,8 +29,8 @@ const PAGE_COLOR_TOKEN = '--page-color';
 const INK_COLOR_TOKEN = '--ink-color';
 const CAP_LENGTH_TOKEN = '--slider-cap-length';
 const FALLBACK_TOKENS: KitTokens = {
-  pageColor: [0.09, 0.098, 0.086],
-  inkColor: [0.933, 0.949, 0.914],
+  pageColor: [0.092, 0.098, 0.087],
+  inkColor: [0.936, 0.949, 0.917],
   capLength: 40,
 };
 
@@ -41,13 +42,14 @@ registerColorMode(modeLab);
 registerColorMode(modeLch);
 registerColorMode(modeOklab);
 registerColorMode(modeOklch);
+registerColorMode(modeP3);
 
-const toRgb = converter('rgb');
+const toP3 = converter('p3');
 
 function parseColor(text: string): Rgba | null {
   const parsed = parse(text.trim());
   if (parsed === undefined) return null;
-  const { r, g, b, alpha } = toRgb(parsed);
+  const { r, g, b, alpha } = toP3(parsed);
   const channels = [r, g, b].map(clampUnit);
   if (channels.some((channel) => !Number.isFinite(channel))) return null;
   return [channels[0], channels[1], channels[2], clampUnit(alpha ?? 1)];

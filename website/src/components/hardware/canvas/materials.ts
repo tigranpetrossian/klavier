@@ -232,7 +232,7 @@ const SCREEN_MATERIAL = tunable<ScreenMaterial>('kit.screen', {
 
 const METER_MATERIAL = tunable<MeterMaterial>('kit.meter', {
   signal: '#e3ecd4',
-  peak: '#ee895e',
+  peak: 'oklch(0.7301 0.1728 43.29)',
   offOpacity: 0.1,
   releaseMotion: { duration: 90, easing: [0, 0, 1, 1] },
 });

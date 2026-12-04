@@ -23,8 +23,7 @@ const GLYPH_HIGHLIGHT_ALPHA = 0.4;
 const LAMP_CORE_SHARE = '40%';
 const SHADE_DECIMALS = 6;
 const ALPHA_DECIMALS = 4;
-const HEX_DIGITS = 2;
-const CHANNEL_LEVELS = 255;
+const CHANNEL_DECIMALS = 4;
 const UNIT_PANEL: CssBox = { x: -Math.SQRT1_2, y: -Math.SQRT1_2, width: Math.SQRT2, height: Math.SQRT2 };
 const PANEL_CENTER: Point = [0, 0, 0];
 
@@ -32,11 +31,11 @@ function projectKit({ rig, materials }: KitSettings): KitProjection {
   const field = lightField(rig, stageOf(UNIT_PANEL));
   const main = field === null ? null : lightsAt(field, PANEL_CENTER)[0];
   const lit = (color: string, roughness: number, metal = 0) => litColor(field, color, { roughness, metal });
-  const glint = main === null ? rig.key.color : hex(main.color);
+  const glint = main === null ? rig.key.color : displayP3(main.color);
   return {
     ...projectShade(main?.angle ?? rig.key.angle),
-    '--glyph-shadow': `rgb(from ${rig.shadow.color} r g b / ${alpha(GLYPH_SHADOW_ALPHA * rig.shadows * (main?.weight ?? 1))})`,
-    '--glyph-highlight': `rgb(from ${glint} r g b / ${alpha(GLYPH_HIGHLIGHT_ALPHA * rig.highlights * (main?.weight ?? 1))})`,
+    '--glyph-shadow': `color(from ${rig.shadow.color} display-p3 r g b / ${alpha(GLYPH_SHADOW_ALPHA * rig.shadows * (main?.weight ?? 1))})`,
+    '--glyph-highlight': `color(from ${glint} display-p3 r g b / ${alpha(GLYPH_HIGHLIGHT_ALPHA * rig.highlights * (main?.weight ?? 1))})`,
     '--lamp-color': rig.lamp.color,
     '--lamp-core': `color-mix(in oklab, ${rig.lamp.color} ${LAMP_CORE_SHARE}, white)`,
     '--knob-hole': String(materials.knob.holeSize),
@@ -66,17 +65,11 @@ function readKitSettings(): KitSettings {
 function litColor(field: LightField | null, color: string, finish: SurfaceFinish): string {
   const albedo = parseColor(color);
   if (field === null || albedo === null) return color;
-  return hex(surfaceColor(field, [albedo[0], albedo[1], albedo[2]], finish, PANEL_CENTER));
+  return displayP3(surfaceColor(field, [albedo[0], albedo[1], albedo[2]], finish, PANEL_CENTER));
 }
 
-function hex(color: Rgb): string {
-  return `#${color.map(hexByte).join('')}`;
-}
-
-function hexByte(channel: number): string {
-  return Math.round(channel * CHANNEL_LEVELS)
-    .toString(16)
-    .padStart(HEX_DIGITS, '0');
+function displayP3(color: Rgb): string {
+  return `color(display-p3 ${color.map((channel) => channel.toFixed(CHANNEL_DECIMALS)).join(' ')})`;
 }
 
 function alpha(value: number): string {

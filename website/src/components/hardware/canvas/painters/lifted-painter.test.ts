@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseColor } from '../kit-tokens';
 import { lightField, stageOf, type LightField } from '../light-model';
 import { LIGHT_RIG } from '../light-rig';
 import { RECESS_MATERIAL, SCREEN_MATERIAL, SELECTOR_MATERIAL, type SelectorMaterial } from '../materials';
@@ -25,7 +26,7 @@ describe('paintLifted', () => {
 
   it('paints the menu contact shadow in the selector menu contact color', () => {
     const [contact] = popupDrops({ menuContact: { color: '#ff000080', distance: 3, blur: 4 } });
-    expect(contact?.color).toEqual([1, 0, 0, 128 / 255]);
+    expect(contact?.color).toEqual(parseColor('#ff000080'));
   });
 });
 
