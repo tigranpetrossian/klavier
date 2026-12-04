@@ -155,7 +155,7 @@ const RECESS_MATERIAL = tunable<RecessMaterial>('kit.recess', {
 });
 
 const RULE_MATERIAL = tunable<RuleMaterial>('kit.rule', {
-  recess: { depth: 0.46, highlight: 1.07, shadow: 0, softness: 0 },
+  recess: { depth: 0.46, highlight: 0.8, shadow: 0, softness: 0 },
 });
 
 const KEY_BAY_MATERIAL = tunable<KeyBayMaterial>('kit.keyBay', {
@@ -223,8 +223,8 @@ const SELECTOR_MATERIAL = tunable<SelectorMaterial>('kit.selector', {
 
 const SCREEN_MATERIAL = tunable<ScreenMaterial>('kit.screen', {
   glass: '#111411',
-  glassLit: '#222822',
-  gloss: 0.7,
+  glassLit: '#4b4f48',
+  gloss: 0.26,
   grid: 0.22,
   bezel: { depth: 1.3, highlight: 1.3, shadow: 1.3, softness: 1 },
   reach: 4,

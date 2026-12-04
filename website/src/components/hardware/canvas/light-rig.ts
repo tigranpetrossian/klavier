@@ -30,8 +30,8 @@ type LightRigSettings = {
 
 const LIGHT_RIG = tunable<LightRigSettings>('light.rig', {
   exposure: 0,
-  highlights: 1,
-  shadows: 1,
+  highlights: 1.62,
+  shadows: 1.28,
   key: {
     enabled: true,
     intensity: 3.3,
