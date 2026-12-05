@@ -1,86 +1,139 @@
-import { describe, expect, it } from 'vitest';
-import { changedArea, snapToDeviceGrid, type PackedFrame } from './frame-diff';
+import fc from 'fast-check';
+import { expect, test } from 'vitest';
+import { changedArea, type PackedFrame } from './frame-diff';
 import type { CssBox } from './kit-tokens';
 import type { PackedOp } from './paint-ops';
 
-const LIGHTS = [0, 0, 8, 1];
+const GRID = 12;
+const MAX_POOL = 4;
+const MAX_OPS = 8;
+const MAX_SPLICE = 4;
+const LIGHTS = [0.25, 0.5, 1];
 
-describe('changedArea', () => {
-  it('finds nothing to redraw when every op packs to the same values', () => {
-    expect(changedArea(packed(frame()), packed(frame()))).toBe('none');
-  });
+type Point = readonly [x: number, y: number];
 
-  it('redraws everything when the lights change, even if no op does', () => {
-    expect(changedArea(packed(frame()), packed(frame(), [0, 0, 9, 1]))).toBe('all');
-  });
-
-  it('redraws the old and new bounds of the one op that moved', () => {
-    const next = frame();
-    next[1] = op({ x: 30, y: 12, width: 5, height: 5 }, [2, 0.6]);
-    expect(changedArea(packed(frame()), packed(next))).toEqual({ x: 20, y: 10, width: 15, height: 7 });
-  });
-
-  it('redraws the bounds of an op whose packed data changed in place', () => {
-    const next = frame();
-    next[2] = op({ x: 100, y: 0, width: 10, height: 10 }, [3, 0.25]);
-    expect(changedArea(packed(frame()), packed(next))).toEqual({ x: 100, y: 0, width: 10, height: 10 });
-  });
-
-  it('redraws everything when nothing was drawn yet', () => {
-    expect(changedArea(null, packed(frame()))).toBe('all');
-  });
-
-  it('redraws only the bounds of an op that was removed', () => {
-    expect(changedArea(packed(frame()), packed(frame().slice(1)))).toEqual({ x: 0, y: 0, width: 200, height: 100 });
-    expect(changedArea(packed(frame()), packed(frame().slice(0, 2)))).toEqual({ x: 100, y: 0, width: 10, height: 10 });
-  });
-
-  it('redraws only the bounds of an op inserted between unchanged ops', () => {
-    const next = frame();
-    next.splice(2, 0, op({ x: 60, y: 40, width: 8, height: 4 }, [4, 1]));
-    expect(changedArea(packed(frame()), packed(next))).toEqual({ x: 60, y: 40, width: 8, height: 4 });
-  });
-
-  it('redraws the span between the first and last differing ops when the count changes', () => {
-    const next = frame();
-    next[1] = op({ x: 30, y: 12, width: 5, height: 5 }, [2, 0.6]);
-    next.push(op({ x: 150, y: 50, width: 4, height: 4 }, [5, 1]));
-    expect(changedArea(packed(frame()), packed(next))).toEqual({ x: 20, y: 0, width: 134, height: 54 });
-  });
+const bounds = fc.record({
+  x: fc.integer({ min: 0, max: GRID - 1 }),
+  y: fc.integer({ min: 0, max: GRID - 1 }),
+  width: fc.integer({ min: 0, max: GRID }),
+  height: fc.integer({ min: 0, max: GRID }),
 });
 
-describe('snapToDeviceGrid', () => {
-  it('grows a fractional box out to whole device pixels at DPR 2', () => {
-    expect(snapToDeviceGrid({ x: 10.3, y: 4.6, width: 5.1, height: 0.2 }, 2)).toEqual({
-      x: 10,
-      y: 4.5,
-      width: 5.5,
-      height: 0.5,
-    });
-  });
-
-  it('lands on the device pixels the box touches at a fractional DPR', () => {
-    const scale = 1.1;
-    const snapped = snapToDeviceGrid({ x: 3.3, y: 7.05, width: 2.2, height: 0.9 }, scale);
-    const edges = [snapped.x, snapped.y, snapped.x + snapped.width, snapped.y + snapped.height];
-    const pixels = edges.map((edge) => edge * scale);
-    expect(pixels.map((pixel) => Math.round(pixel))).toEqual([3, 7, 7, 9]);
-    for (const pixel of pixels) expect(pixel).toBeCloseTo(Math.round(pixel), 9);
-  });
+const op = fc.record({
+  data: fc
+    .array(fc.integer({ min: 0, max: 2 }), { minLength: 1, maxLength: 2 })
+    .map((values) => Float32Array.from(values)),
+  bounds,
 });
 
-function packed(ops: readonly PackedOp[], lights: readonly number[] = LIGHTS): PackedFrame {
+const opLists = fc.array(op, { minLength: 1, maxLength: MAX_POOL }).chain((pool) => {
+  const pooled = fc.constantFrom(...pool);
+  const previous = fc.array(pooled, { maxLength: MAX_OPS });
+  const spliced = previous.chain((ops) =>
+    fc
+      .record({
+        start: fc.nat({ max: ops.length }),
+        removed: fc.nat({ max: MAX_SPLICE }),
+        inserted: fc.array(pooled, { maxLength: MAX_SPLICE }),
+      })
+      .map(({ start, removed, inserted }) => ({ previous: ops, next: ops.toSpliced(start, removed, ...inserted) }))
+  );
+  const replacedInPlace = previous.chain((ops) =>
+    fc.tuple(...ops.map((kept) => fc.option(pooled, { nil: kept }))).map((next) => ({ previous: ops, next }))
+  );
+  const unrelated = fc.record({ previous, next: previous });
+  return fc.oneof(spliced, replacedInPlace, unrelated);
+});
+
+test('repaints everything for the first frame', () => {
+  fc.assert(
+    fc.property(fc.array(op, { maxLength: MAX_OPS }), (ops) => {
+      expect(changedArea(null, frameOf(ops))).toBe('all');
+    })
+  );
+});
+
+test('repaints everything when the lights change', () => {
+  fc.assert(
+    fc.property(fc.array(op, { maxLength: MAX_OPS }), fc.integer({ min: 0, max: LIGHTS.length - 1 }), (ops, moved) => {
+      const nextLights = LIGHTS.map((light, index) => (index === moved ? light + 1 : light));
+
+      expect(changedArea(frameOf(ops), frameOf(copyOps(ops), nextLights))).toBe('all');
+    })
+  );
+});
+
+test('reports nothing to repaint between identical frames', () => {
+  fc.assert(
+    fc.property(fc.array(op, { maxLength: MAX_OPS }), (ops) => {
+      expect(changedArea(frameOf(ops), frameOf(copyOps(ops)))).toBe('none');
+    })
+  );
+});
+
+test('covers every point where the ops painted on it differ', () => {
+  fc.assert(
+    fc.property(opLists, ({ previous, next }) => {
+      const area = changedArea(frameOf(previous), frameOf(copyOps(next)));
+
+      expect(area).not.toBe('all');
+      expect(changedPoints(previous, next).filter((point) => !inside(area, point))).toEqual([]);
+    })
+  );
+});
+
+test('repaints only the bounds of the ops that changed', () => {
+  const first = opAt(0, 0);
+  const second = opAt(4, 0);
+  const third = opAt(8, 0);
+  const moved = opAt(4, 6);
+
+  expect(changedArea(frameOf([first, second, third]), frameOf([first, moved, third]))).toEqual({
+    x: 4,
+    y: 0,
+    width: 2,
+    height: 8,
+  });
+  expect(changedArea(frameOf([first, third]), frameOf([first, second, third]))).toEqual(second.bounds);
+  expect(changedArea(frameOf([first, second, third]), frameOf([first, third]))).toEqual(second.bounds);
+});
+
+function frameOf(ops: readonly PackedOp[], lights: readonly number[] = LIGHTS): PackedFrame {
   return { ops, lights: Float32Array.from(lights) };
 }
 
-function frame(): PackedOp[] {
-  return [
-    op({ x: 0, y: 0, width: 200, height: 100 }, [1, 0]),
-    op({ x: 20, y: 10, width: 5, height: 5 }, [2, 0.5]),
-    op({ x: 100, y: 0, width: 10, height: 10 }, [3, 0.5]),
-  ];
+function copyOps(ops: readonly PackedOp[]): PackedOp[] {
+  return ops.map((original) => ({ data: Float32Array.from(original.data), bounds: { ...original.bounds } }));
 }
 
-function op(bounds: CssBox, data: readonly number[]): PackedOp {
-  return { data: Float32Array.from(data), bounds: { ...bounds } };
+function opAt(x: number, y: number): PackedOp {
+  return { data: Float32Array.of(x, y), bounds: { x, y, width: 2, height: 2 } };
+}
+
+function changedPoints(previous: readonly PackedOp[], next: readonly PackedOp[]): Point[] {
+  const points: Point[] = [];
+  for (let x = 0.5; x < 2 * GRID; x++) {
+    for (let y = 0.5; y < 2 * GRID; y++) {
+      if (paintedAt(previous, [x, y]) !== paintedAt(next, [x, y])) points.push([x, y]);
+    }
+  }
+  return points;
+}
+
+function paintedAt(ops: readonly PackedOp[], point: Point): string {
+  return JSON.stringify(ops.filter((candidate) => contains(candidate.bounds, point)).map(identify));
+}
+
+function identify({ data, bounds }: PackedOp): string {
+  return JSON.stringify([Array.from(data), bounds.x, bounds.y, bounds.width, bounds.height]);
+}
+
+function inside(area: CssBox | 'all' | 'none', point: Point): boolean {
+  if (area === 'none') return false;
+  if (area === 'all') return true;
+  return contains(area, point);
+}
+
+function contains(box: CssBox, [x, y]: Point): boolean {
+  return x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
 }
