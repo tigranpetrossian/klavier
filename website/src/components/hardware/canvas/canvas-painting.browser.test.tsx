@@ -5,6 +5,7 @@ import { Backdrop } from '../backdrop';
 import { Knob } from '../knob';
 import { Lamp } from '../lamp';
 import { Meter } from '../meter';
+import { Screen } from '../screen';
 import { Surface } from '../surface';
 import { Toggle } from '../toggle';
 import { KitScene } from './kit-scene';
@@ -12,6 +13,10 @@ import { KitScene } from './kit-scene';
 const CONTAINER_STYLE = 'position: fixed; left: 0; top: 0;';
 const SCENE_STYLE: CSSProperties = { width: 400, height: 220, padding: 24, boxSizing: 'border-box' };
 const SURFACE_STYLE: CSSProperties = { display: 'flex', alignItems: 'center', gap: 20, height: '100%' };
+const BARE_SCENE_STYLE: CSSProperties = { width: 400, height: 220 };
+const BACKDROP_SIZED_SURFACE_STYLE: CSSProperties = { position: 'absolute', inset: 0, padding: 0 };
+const MAIN_CANVAS = '.hw-Canvas';
+const SCREEN_OVERLAY = '.hw-ScreenOverlay';
 const KNOB_SIZE = 64;
 const METER_LEVELS = [0.6, 0.3];
 const STABLE_FRAMES = 3;
@@ -54,6 +59,32 @@ test(
   TEST_TIMEOUT
 );
 
+test(
+  'a screen overlay in a scene without a surface is lit as if a surface covered the backdrop',
+  async () => {
+    const container = fixedContainer();
+    const bare = await render(<ScreenScene surface={false} />, { container: freshMountPoint(container) });
+    const withoutSurface = await settledPixels(container, SCREEN_OVERLAY);
+    await bare.unmount();
+    await render(<ScreenScene surface />, { container: freshMountPoint(container) });
+    const withSurface = await settledPixels(container, SCREEN_OVERLAY);
+
+    expect(distinctColors(withSurface)).toBeGreaterThan(1);
+    expect(differingPixels(withoutSurface, withSurface)).toBe(0);
+  },
+  TEST_TIMEOUT
+);
+
+function ScreenScene({ surface }: { surface: boolean }) {
+  const screen = <Screen>440 Hz</Screen>;
+  return (
+    <KitScene style={BARE_SCENE_STYLE}>
+      <Backdrop />
+      {surface ? <Surface style={BACKDROP_SIZED_SURFACE_STYLE}>{screen}</Surface> : screen}
+    </KitScene>
+  );
+}
+
 function Scene({ pressed, turn, lamp, meter }: SceneState) {
   return (
     <KitScene style={SCENE_STYLE}>
@@ -82,18 +113,19 @@ function freshMountPoint(container: HTMLElement): HTMLElement {
   return mountPoint;
 }
 
-async function settledPixels(container: HTMLElement): Promise<ImageData> {
+async function settledPixels(container: HTMLElement, selector = MAIN_CANVAS): Promise<ImageData> {
   await expect
     .poll(() => elementIn(container, '.hw-KitScene').dataset.canvas, { timeout: CANVAS_READY_TIMEOUT })
     .toBe('ready');
+  await expect.poll(() => readinessOf(canvasIn(container, selector)), { timeout: CANVAS_READY_TIMEOUT }).toBe('ready');
   const deadline = performance.now() + SETTLE_TIMEOUT;
-  let previous = readPixels(canvasIn(container));
+  let previous = readPixels(canvasIn(container, selector));
   let stableFrames = 0;
   let stableSince = performance.now();
   while (stableFrames < STABLE_FRAMES || performance.now() - stableSince < STABLE_MS) {
     if (performance.now() > deadline) throw new Error('The canvas kept changing');
     await nextFrame();
-    const current = readPixels(canvasIn(container));
+    const current = readPixels(canvasIn(container, selector));
     if (differingPixels(previous, current) === 0) {
       stableFrames++;
     } else {
@@ -158,10 +190,14 @@ function deviceBoxOf(element: HTMLElement, canvas: HTMLCanvasElement): PixelBox 
   };
 }
 
-function canvasIn(container: HTMLElement): HTMLCanvasElement {
-  const canvas = elementIn(container, '.hw-Canvas');
-  if (!(canvas instanceof HTMLCanvasElement)) throw new Error('The scene has no canvas');
+function canvasIn(container: HTMLElement, selector = MAIN_CANVAS): HTMLCanvasElement {
+  const canvas = elementIn(container, selector);
+  if (!(canvas instanceof HTMLCanvasElement)) throw new Error(`${selector} is not a canvas`);
   return canvas;
+}
+
+function readinessOf(canvas: HTMLCanvasElement): string | undefined {
+  return canvas.closest<HTMLElement>('[data-canvas]')?.dataset.canvas;
 }
 
 function elementIn(container: HTMLElement, selector: string): HTMLElement {

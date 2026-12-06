@@ -1,5 +1,5 @@
 import type { CssBox, KitTokens, Rgb } from '../kit-tokens';
-import { stageOf, surfaceColor, type LightField, type Point, type Stage } from '../light-model';
+import { surfaceColor, type LightField, type Point } from '../light-model';
 import type { KitMaterials, RecessResponse } from '../materials';
 import type { PaintOp, Shape } from '../paint-ops';
 import type { MeasuredPart } from '../canvas-registry';
@@ -168,9 +168,8 @@ function partTree(parts: readonly MeasuredPart[]): PartTree {
   return tree;
 }
 
-function stageOfParts(parts: readonly MeasuredPart[]): Stage | null {
-  const panel = panelOf(parts) ?? parts.find((measured) => measured.part.kind === 'backdrop')?.boxes.border;
-  return panel === undefined ? null : stageOf(panel);
+function stageBoxOf(parts: readonly MeasuredPart[]): Shape | null {
+  return panelOf(parts) ?? parts.find((measured) => measured.part.kind === 'backdrop')?.boxes.border ?? null;
 }
 
 function panelOf(parts: readonly MeasuredPart[]): Shape | null {
@@ -187,5 +186,5 @@ function panelColorAt(scene: CanvasScene, box: CssBox): Rgb {
   return surfaceColor(scene.light, rgbOf(surface.color), surface, anchor);
 }
 
-export { motionGoal, paintParts, panelOf, stageOfParts };
+export { motionGoal, paintParts, stageBoxOf };
 export type { CanvasScene, MotionGoal };

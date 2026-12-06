@@ -4,9 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } fro
 import { classNames } from '../class-names';
 import { projectKit, readKitSettings, type KitProjection, type KitSettings } from './kit-projection';
 import { readKitTokens, type CssBox, type KitTokens } from './kit-tokens';
-import { lightField, type LightField } from './light-model';
+import { lightField, stageOf, type LightField } from './light-model';
 import { packLights } from './paint-ops';
-import { motionGoal, paintParts, panelOf, stageOfParts } from './painters/paint-parts';
+import { motionGoal, paintParts, stageBoxOf } from './painters/paint-parts';
 import { StageContext, type StageSource } from './stage-context';
 import { isMoving, motionValue, retarget, type Motion } from './part-motion';
 import { observeBacking } from './canvas-backing';
@@ -45,7 +45,7 @@ function KitScene({ children, className, style, ...props }: ComponentProps<'div'
   const settingsRef = useRef<KitSettings | null>(null);
   const [registry] = useState(createCanvasRegistry);
   const [stage] = useState<StageSource>(() => ({
-    locate: () => locatePanel(hostRef.current, registry),
+    locate: () => locateStage(hostRef.current, registry),
     subscribe: registry.subscribe,
   }));
 
@@ -172,9 +172,9 @@ function paintScene({ host, registry }: KitCanvasParts, state: KitCanvasState): 
   const { settings, tokens } = state;
   if (settings === null || tokens === null) return EMPTY_FRAME;
   const measured = registry.parts({ host, dpr: window.devicePixelRatio });
-  const stage = stageOfParts(measured);
-  if (stage === null) return EMPTY_FRAME;
-  const light = lightField(settings.rig, stage) ?? state.light;
+  const stageBox = stageBoxOf(measured);
+  if (stageBox === null) return EMPTY_FRAME;
+  const light = lightField(settings.rig, stageOf(stageBox)) ?? state.light;
   if (light === null) return EMPTY_FRAME;
   state.light = light;
   const now = performance.now();
@@ -193,17 +193,17 @@ function paintScene({ host, registry }: KitCanvasParts, state: KitCanvasState): 
   return { ops: paintParts(measured, scene), lights: packLights(light), moving };
 }
 
-function locatePanel(host: HTMLElement | null, registry: CanvasRegistry): CssBox | null {
+function locateStage(host: HTMLElement | null, registry: CanvasRegistry): CssBox | null {
   if (host === null) return null;
-  const panel = panelOf(registry.parts({ host, dpr: window.devicePixelRatio }));
-  if (panel === null) return null;
+  const box = stageBoxOf(registry.parts({ host, dpr: window.devicePixelRatio }));
+  if (box === null) return null;
   const origin = host.getBoundingClientRect();
   const scale = elementScale(host);
   return {
-    x: origin.left + panel.x * scale,
-    y: origin.top + panel.y * scale,
-    width: panel.width * scale,
-    height: panel.height * scale,
+    x: origin.left + box.x * scale,
+    y: origin.top + box.y * scale,
+    width: box.width * scale,
+    height: box.height * scale,
   };
 }
 
