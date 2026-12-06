@@ -6,6 +6,8 @@ import { OutputModule } from './output-module';
 import { ScopeDisplay } from './scope-display';
 import type { Waveform } from './waveform';
 import { Wordmark } from './wordmark';
+import { Backdrop } from '@/components/hardware/backdrop';
+import { KitScene } from '@/components/hardware/canvas/kit-scene';
 import { Knob } from '@/components/hardware/knob';
 import { Legend } from '@/components/hardware/legend';
 import { Lamp } from '@/components/hardware/lamp';
@@ -77,140 +79,143 @@ function DemoSynth() {
   const playing = heldNotes > 0;
 
   return (
-    <Surface className="demo-Synth">
-      <header className="demo-Header">
-        <div className="demo-Brand">
-          <Wordmark className="demo-Wordmark" />
-        </div>
-        <div className="demo-Status">
-          <StatusLight on={power && playing}>midi in</StatusLight>
-          <StatusLight on={power}>stereo out</StatusLight>
-        </div>
-        <Toggle shape="round" aria-label="Power" lamp={false} pressed={power} onPressedChange={setPower}>
-          <PowerIcon />
-        </Toggle>
-      </header>
+    <KitScene className="demo-Page">
+      <Backdrop />
+      <Surface className="demo-Synth">
+        <header className="demo-Header">
+          <div className="demo-Brand">
+            <Wordmark className="demo-Wordmark" />
+          </div>
+          <div className="demo-Status">
+            <StatusLight on={power && playing}>midi in</StatusLight>
+            <StatusLight on={power}>stereo out</StatusLight>
+          </div>
+          <Toggle shape="round" aria-label="Power" lamp={false} pressed={power} onPressedChange={setPower}>
+            <PowerIcon />
+          </Toggle>
+        </header>
 
-      <Rule />
+        <Rule />
 
-      <div className="demo-Modules">
-        <Module title="voice" span={3}>
-          <Selector aria-label="Instrument" options={INSTRUMENTS} value={instrument} onValueChange={setInstrument} />
-          <SegmentedControl aria-label="Waveform" options={WAVEFORMS} value={waveform} onValueChange={setWaveform} />
-          <div className="demo-Row" data-spread>
-            {MACROS.map((macro) => (
-              <Labeled key={macro} label={macro.toUpperCase()}>
+        <div className="demo-Modules">
+          <Module title="voice" span={3}>
+            <Selector aria-label="Instrument" options={INSTRUMENTS} value={instrument} onValueChange={setInstrument} />
+            <SegmentedControl aria-label="Waveform" options={WAVEFORMS} value={waveform} onValueChange={setWaveform} />
+            <div className="demo-Row" data-spread>
+              {MACROS.map((macro) => (
+                <Labeled key={macro} label={macro.toUpperCase()}>
+                  <Knob
+                    aria-label={`Custom setting ${macro.toUpperCase()}`}
+                    size={SMALL_KNOB_SIZE}
+                    value={macros[macro]}
+                    defaultValue={INITIAL_MACROS[macro]}
+                    onValueChange={(value) => setMacros((current) => ({ ...current, [macro]: value }))}
+                  />
+                </Labeled>
+              ))}
+            </div>
+          </Module>
+
+          <Module title="scope" span={3}>
+            <Screen className="demo-ScopeScreen">
+              <ScopeDisplay
+                title={labelOf(INSTRUMENTS, instrument)}
+                waveform={waveform}
+                amplitude={gain}
+                echo={wet}
+                live={power}
+                readouts={[`wet ${percent(wet)}`, `dry ${percent(dry)}`, `gain ${percent(gain)}`]}
+              />
+            </Screen>
+            <div className="demo-Row" data-spread>
+              <Toggle pressed={hold} onPressedChange={setHold}>
+                hold
+              </Toggle>
+              <Toggle pressed={mono} onPressedChange={setMono}>
+                mono
+              </Toggle>
+              <Toggle pressed={glide} onPressedChange={setGlide}>
+                glide
+              </Toggle>
+            </div>
+          </Module>
+
+          <Module title="tone" span={4}>
+            <div className="demo-Row" data-spread data-inset>
+              <Labeled label="wet" size="large">
                 <Knob
-                  aria-label={`Custom setting ${macro.toUpperCase()}`}
-                  size={SMALL_KNOB_SIZE}
-                  value={macros[macro]}
-                  defaultValue={INITIAL_MACROS[macro]}
-                  onValueChange={(value) => setMacros((current) => ({ ...current, [macro]: value }))}
+                  aria-label="Wet"
+                  size={LARGE_KNOB_SIZE}
+                  scale="arc"
+                  value={wet}
+                  defaultValue={0.34}
+                  onValueChange={setWet}
                 />
               </Labeled>
-            ))}
-          </div>
-        </Module>
-
-        <Module title="scope" span={3}>
-          <Screen className="demo-ScopeScreen">
-            <ScopeDisplay
-              title={labelOf(INSTRUMENTS, instrument)}
-              waveform={waveform}
-              amplitude={gain}
-              echo={wet}
-              live={power}
-              readouts={[`wet ${percent(wet)}`, `dry ${percent(dry)}`, `gain ${percent(gain)}`]}
-            />
-          </Screen>
-          <div className="demo-Row" data-spread>
-            <Toggle pressed={hold} onPressedChange={setHold}>
-              hold
-            </Toggle>
-            <Toggle pressed={mono} onPressedChange={setMono}>
-              mono
-            </Toggle>
-            <Toggle pressed={glide} onPressedChange={setGlide}>
-              glide
-            </Toggle>
-          </div>
-        </Module>
-
-        <Module title="tone" span={4}>
-          <div className="demo-Row" data-spread data-inset>
-            <Labeled label="wet" size="large">
-              <Knob
-                aria-label="Wet"
-                size={LARGE_KNOB_SIZE}
-                scale="arc"
-                value={wet}
-                defaultValue={0.34}
-                onValueChange={setWet}
+              <Labeled label="dry" size="large">
+                <Knob
+                  aria-label="Dry"
+                  size={LARGE_KNOB_SIZE}
+                  scale="lit-dots"
+                  value={dry}
+                  defaultValue={0.5}
+                  onValueChange={setDry}
+                />
+              </Labeled>
+              <Labeled label="output gain" size="large">
+                <Knob
+                  aria-label="Output gain"
+                  size={LARGE_KNOB_SIZE}
+                  scale="dots"
+                  value={gain}
+                  defaultValue={0.62}
+                  onValueChange={setGain}
+                />
+              </Labeled>
+            </div>
+            <div className="demo-Row" data-balanced>
+              <Legend>tune</Legend>
+              <Slider
+                aria-label="Tune"
+                orientation="horizontal"
+                length={TUNE_LENGTH}
+                min={-1}
+                max={1}
+                value={tune}
+                onValueChange={setTune}
               />
-            </Labeled>
-            <Labeled label="dry" size="large">
-              <Knob
-                aria-label="Dry"
-                size={LARGE_KNOB_SIZE}
-                scale="lit-dots"
-                value={dry}
-                defaultValue={0.5}
-                onValueChange={setDry}
-              />
-            </Labeled>
-            <Labeled label="output gain" size="large">
-              <Knob
-                aria-label="Output gain"
-                size={LARGE_KNOB_SIZE}
-                scale="dots"
-                value={gain}
-                defaultValue={0.62}
-                onValueChange={setGain}
-              />
-            </Labeled>
-          </div>
-          <div className="demo-Row" data-balanced>
-            <Legend>tune</Legend>
-            <Slider
-              aria-label="Tune"
-              orientation="horizontal"
-              length={TUNE_LENGTH}
-              min={-1}
-              max={1}
-              value={tune}
-              onValueChange={setTune}
-            />
-            <Legend tone="dim">{cents(tune)}</Legend>
-          </div>
-        </Module>
+              <Legend tone="dim">{cents(tune)}</Legend>
+            </div>
+          </Module>
 
-        <OutputModule gain={gain} sounding={power && playing} />
-      </div>
-
-      <Rule />
-
-      <div className="demo-Keys">
-        <div className="demo-KeysControls">
-          <ModuleTitle>keys</ModuleTitle>
-          <SegmentedControl aria-label="Octave" options={OCTAVES} value={octave} onValueChange={setOctave} />
-          <div className="demo-Row">
-            <Toggle shape="round" aria-label="Sustain" pressed={sustain} onPressedChange={setSustain}>
-              <SustainIcon />
-            </Toggle>
-            <Legend>sustain</Legend>
-          </div>
+          <OutputModule gain={gain} sounding={power && playing} />
         </div>
-        <KeyBay>
-          <Klavier
-            className="demo-Keyboard"
-            computerKeyboard="global"
-            range={OCTAVE_RANGES[octave]}
-            onNoteOn={() => setHeldNotes((count) => count + 1)}
-            onNoteOff={() => setHeldNotes((count) => Math.max(0, count - 1))}
-          />
-        </KeyBay>
-      </div>
-    </Surface>
+
+        <Rule />
+
+        <div className="demo-Keys">
+          <div className="demo-KeysControls">
+            <ModuleTitle>keys</ModuleTitle>
+            <SegmentedControl aria-label="Octave" options={OCTAVES} value={octave} onValueChange={setOctave} />
+            <div className="demo-Row">
+              <Toggle shape="round" aria-label="Sustain" pressed={sustain} onPressedChange={setSustain}>
+                <SustainIcon />
+              </Toggle>
+              <Legend>sustain</Legend>
+            </div>
+          </div>
+          <KeyBay>
+            <Klavier
+              className="demo-Keyboard"
+              computerKeyboard="global"
+              range={OCTAVE_RANGES[octave]}
+              onNoteOn={() => setHeldNotes((count) => count + 1)}
+              onNoteOff={() => setHeldNotes((count) => Math.max(0, count - 1))}
+            />
+          </KeyBay>
+        </div>
+      </Surface>
+    </KitScene>
   );
 }
 

@@ -3,7 +3,7 @@
 }
 
 .hw-Backdrop {
-  position: relative;
-  isolation: isolate;
-  background: var(--page-color);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
 }

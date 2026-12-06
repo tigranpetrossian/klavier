@@ -1,10 +1,13 @@
-import type { ComponentProps } from 'react';
-import { classNames } from './class-names';
-import { CanvasRoot } from './canvas/canvas-root';
+'use client';
+
+import { useCanvasPart } from './canvas/use-canvas-part';
 import './backdrop.css';
 
-function Backdrop({ className, ...props }: ComponentProps<'main'>) {
-  return <CanvasRoot {...props} className={classNames('hw-Backdrop', className)} />;
+const BACKDROP_PART = { kind: 'backdrop' } as const;
+
+function Backdrop() {
+  const { root } = useCanvasPart(BACKDROP_PART);
+  return <div ref={root} className="hw-Backdrop" aria-hidden />;
 }
 
 export { Backdrop };

@@ -7,7 +7,7 @@ import { lightField, stageOf, type LightField, type Stage } from './light-model'
 import { packLights, type Shape } from './paint-ops';
 import { paintLifted, type LiftedPart } from './painters/lifted-painter';
 import { paintParts } from './painters/paint-parts';
-import { PanelContext, type PanelSource } from './panel-context';
+import { StageContext, type StageSource } from './stage-context';
 import { observeBacking } from './canvas-backing';
 import { createCanvasRegistry, elementScale, type CanvasRegistry } from './canvas-registry';
 import { createCanvasRenderer, type CanvasFrame, type CanvasStatus } from './canvas-renderer';
@@ -28,7 +28,7 @@ type LiftedSetup = {
   readonly canvas: HTMLCanvasElement;
   readonly overflow: number;
   readonly registry: CanvasRegistry;
-  readonly panel: PanelSource | null;
+  readonly stage: StageSource | null;
 };
 
 const EMPTY_FRAME: CanvasFrame = { ops: [], lights: new Float32Array(), moving: false };
@@ -38,7 +38,7 @@ const SETTLE_EVENTS = ['transitionend', 'animationend'] as const;
 function LiftedCanvas({ part, className, overflow = 0, children }: LiftedCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [registry] = useState(createCanvasRegistry);
-  const panel = useContext(PanelContext);
+  const stage = useContext(StageContext);
   const liftedRef = useRef<Lifted | null>(null);
   const partRef = useRef(part);
   const [status, setStatus] = useState<CanvasStatus>('pending');
@@ -50,13 +50,13 @@ function LiftedCanvas({ part, className, overflow = 0, children }: LiftedCanvasP
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
-    const lifted = createLifted({ canvas, overflow, registry, panel }, () => partRef.current, setStatus);
+    const lifted = createLifted({ canvas, overflow, registry, stage }, () => partRef.current, setStatus);
     liftedRef.current = lifted;
     return () => {
       lifted.dispose();
       liftedRef.current = null;
     };
-  }, [overflow, registry, panel]);
+  }, [overflow, registry, stage]);
 
   useEffect(() => {
     liftedRef.current?.configure(readKitSettings());
@@ -87,7 +87,7 @@ function createLifted(
   readPart: () => LiftedPart,
   onStatus: (status: CanvasStatus) => void
 ): Lifted {
-  const { canvas, registry, panel } = setup;
+  const { canvas, registry, stage } = setup;
   const state: LiftedState = { settings: null, light: null, tokens: null };
   const created = createCanvasRenderer(canvas, {
     paint: () => paintLiftedFrame(setup, readPart(), state),
@@ -102,7 +102,7 @@ function createLifted(
   const owner = canvas.parentElement;
   const remeasure = () => registry.remeasure();
   const unsubscribe = registry.subscribe(() => renderer.invalidate());
-  const unsubscribePanel = panel?.subscribe(() => renderer.invalidate());
+  const unsubscribeStage = stage?.subscribe(() => renderer.invalidate());
   const sizes = observeBacking(canvas, renderer, remeasure);
   for (const type of SETTLE_EVENTS) owner?.addEventListener(type, remeasure);
   return {
@@ -113,7 +113,7 @@ function createLifted(
     },
     dispose: () => {
       for (const type of SETTLE_EVENTS) owner?.removeEventListener(type, remeasure);
-      unsubscribePanel?.();
+      unsubscribeStage?.();
       unsubscribe();
       sizes.disconnect();
       renderer.dispose();
@@ -122,12 +122,12 @@ function createLifted(
 }
 
 function paintLiftedFrame(setup: LiftedSetup, part: LiftedPart, state: LiftedState): CanvasFrame {
-  const { canvas, overflow, registry, panel } = setup;
+  const { canvas, overflow, registry, stage } = setup;
   const owner = canvas.parentElement;
   const { settings, tokens } = state;
   if (owner === null || settings === null || tokens === null) return EMPTY_FRAME;
   const box = ownerShape(owner, overflow);
-  const light = lightField(settings.rig, liftedStage(owner, overflow, box, panel)) ?? state.light;
+  const light = lightField(settings.rig, liftedStage(owner, overflow, box, stage)) ?? state.light;
   if (light === null) return EMPTY_FRAME;
   state.light = light;
   const { screen, recess, selector } = settings.materials;
@@ -143,8 +143,8 @@ function paintLiftedFrame(setup: LiftedSetup, part: LiftedPart, state: LiftedSta
   };
 }
 
-function liftedStage(owner: HTMLElement, overflow: number, box: CssBox, panel: PanelSource | null): Stage {
-  const located = panel?.locate() ?? null;
+function liftedStage(owner: HTMLElement, overflow: number, box: CssBox, stage: StageSource | null): Stage {
+  const located = stage?.locate() ?? null;
   if (located === null) return stageOf(box);
   const origin = owner.getBoundingClientRect();
   const scale = elementScale(owner);

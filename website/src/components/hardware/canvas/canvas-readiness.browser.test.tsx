@@ -1,4 +1,5 @@
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { Backdrop } from '../backdrop';
 import { Knob } from '../knob';
@@ -6,22 +7,23 @@ import { Screen } from '../screen';
 import { Slider } from '../slider';
 import { Surface } from '../surface';
 import { Toggle } from '../toggle';
+import { KitScene } from './kit-scene';
 
 const CANVAS_READY_TIMEOUT = 10_000;
-const CONTROL_SELECTORS = ['.hw-Surface', '.hw-Key', '.hw-Knob', '.hw-SliderThumb', '.hw-Screen'];
+const PART_SELECTORS = ['.hw-Backdrop', '.hw-Surface', '.hw-Key', '.hw-Knob', '.hw-SliderThumb', '.hw-Screen'];
 const TRANSPARENT = 'rgba(0, 0, 0, 0)';
 
-test('the backdrop is pending until the canvas paints, then ready, and the screen overlay becomes ready', async () => {
+test('the scene is pending until the canvas paints, then ready, and the screen overlay becomes ready', async () => {
   const screen = await render(<Panel />);
-  const backdrop = screen.getByRole('main');
+  const scene = page.elementLocator(elementIn(screen.container, '.hw-KitScene'));
 
-  await expect.element(backdrop).toHaveAttribute('data-canvas', 'pending');
-  await expect.element(backdrop, { timeout: CANVAS_READY_TIMEOUT }).toHaveAttribute('data-canvas', 'ready');
+  await expect.element(scene).toHaveAttribute('data-canvas', 'pending');
+  await expect.element(scene, { timeout: CANVAS_READY_TIMEOUT }).toHaveAttribute('data-canvas', 'ready');
   const overlay = elementIn(screen.container, '.hw-ScreenOverlay');
   await expect.poll(() => overlay.dataset.canvas, { timeout: CANVAS_READY_TIMEOUT }).toBe('ready');
 });
 
-test('without WebGL2 the backdrop is unavailable and every control keeps a visible flat color', async () => {
+test('without WebGL2 the scene is unavailable and every part keeps a visible flat color', async () => {
   const getContext = HTMLCanvasElement.prototype.getContext;
   const stub = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
@@ -33,37 +35,39 @@ test('without WebGL2 the backdrop is unavailable and every control keeps a visib
   onTestFinished(() => stub.mockRestore());
 
   const screen = await render(<Panel />);
+  const scene = page.elementLocator(elementIn(screen.container, '.hw-KitScene'));
 
-  await expect.element(screen.getByRole('main')).toHaveAttribute('data-canvas', 'unavailable');
-  const transparent = CONTROL_SELECTORS.filter(
+  await expect.element(scene).toHaveAttribute('data-canvas', 'unavailable');
+  const transparent = PART_SELECTORS.filter(
     (selector) => getComputedStyle(elementIn(screen.container, selector)).backgroundColor === TRANSPARENT
   );
   expect(transparent).toEqual([]);
 });
 
-test('losing the WebGL context returns the backdrop to pending until the context is restored', async () => {
+test('losing the WebGL context returns the scene to pending until the context is restored', async () => {
   const screen = await render(<Panel />);
-  const backdrop = screen.getByRole('main');
-  await expect.element(backdrop, { timeout: CANVAS_READY_TIMEOUT }).toHaveAttribute('data-canvas', 'ready');
+  const scene = page.elementLocator(elementIn(screen.container, '.hw-KitScene'));
+  await expect.element(scene, { timeout: CANVAS_READY_TIMEOUT }).toHaveAttribute('data-canvas', 'ready');
   const context = contextLossOf(elementIn(screen.container, '.hw-Canvas'));
 
   context.loseContext();
-  await expect.element(backdrop).toHaveAttribute('data-canvas', 'pending');
+  await expect.element(scene).toHaveAttribute('data-canvas', 'pending');
   context.restoreContext();
 
-  await expect.element(backdrop, { timeout: CANVAS_READY_TIMEOUT }).toHaveAttribute('data-canvas', 'ready');
+  await expect.element(scene, { timeout: CANVAS_READY_TIMEOUT }).toHaveAttribute('data-canvas', 'ready');
 });
 
 function Panel() {
   return (
-    <Backdrop style={{ padding: 24 }}>
+    <KitScene style={{ padding: 24 }}>
+      <Backdrop />
       <Surface style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <Toggle aria-label="Power" pressed={false} onPressedChange={() => {}} />
         <Knob aria-label="Gain" value={0.5} onValueChange={() => {}} />
         <Slider aria-label="Level" value={0.5} onValueChange={() => {}} />
         <Screen>440 Hz</Screen>
       </Surface>
-    </Backdrop>
+    </KitScene>
   );
 }
 

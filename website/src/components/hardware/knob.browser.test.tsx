@@ -1,8 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { expect, test } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { Backdrop } from './backdrop';
+import { KitScene } from './canvas/kit-scene';
 import { Knob, type KnobProps } from './knob';
 
 const BENCH_STYLE: CSSProperties = { display: 'grid', placeItems: 'center', height: '100vh' };
@@ -111,14 +112,21 @@ async function renderKnob(props: Omit<BenchProps, 'changes'>) {
 async function renderKnobOnCanvas(props: Omit<BenchProps, 'changes'>) {
   const changes: number[] = [];
   const screen = await render(
-    <Backdrop style={BENCH_STYLE}>
+    <KitScene style={BENCH_STYLE}>
+      <Backdrop />
       <KnobBench {...props} changes={changes} />
-    </Backdrop>
+    </KitScene>
   );
   await expect
-    .element(screen.getByRole('main'), { timeout: CANVAS_READY_TIMEOUT })
+    .element(page.elementLocator(sceneIn(screen.container)), { timeout: CANVAS_READY_TIMEOUT })
     .toHaveAttribute('data-canvas', 'ready');
   return { changes, ...partsOf(screen.getByRole('slider', { name: 'Gain' }).element()) };
+}
+
+function sceneIn(container: HTMLElement): Element {
+  const scene = container.querySelector('.hw-KitScene');
+  if (scene === null) throw new Error('The kit scene did not render');
+  return scene;
 }
 
 function partsOf(slider: Element) {

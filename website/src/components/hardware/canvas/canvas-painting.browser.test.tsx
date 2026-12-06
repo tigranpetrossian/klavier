@@ -7,9 +7,10 @@ import { Lamp } from '../lamp';
 import { Meter } from '../meter';
 import { Surface } from '../surface';
 import { Toggle } from '../toggle';
+import { KitScene } from './kit-scene';
 
 const CONTAINER_STYLE = 'position: fixed; left: 0; top: 0;';
-const BACKDROP_STYLE: CSSProperties = { width: 400, height: 220, padding: 24, boxSizing: 'border-box' };
+const SCENE_STYLE: CSSProperties = { width: 400, height: 220, padding: 24, boxSizing: 'border-box' };
 const SURFACE_STYLE: CSSProperties = { display: 'flex', alignItems: 'center', gap: 20, height: '100%' };
 const KNOB_SIZE = 64;
 const METER_LEVELS = [0.6, 0.3];
@@ -55,14 +56,15 @@ test(
 
 function Scene({ pressed, turn, lamp, meter }: SceneState) {
   return (
-    <Backdrop style={BACKDROP_STYLE}>
+    <KitScene style={SCENE_STYLE}>
+      <Backdrop />
       <Surface style={SURFACE_STYLE}>
         <Toggle aria-label="Power" pressed={pressed} onPressedChange={() => {}} />
         <Knob aria-label="Gain" size={KNOB_SIZE} value={turn} onValueChange={() => {}} />
         {lamp && <Lamp on />}
         {meter && <Meter aria-label="Level" levels={METER_LEVELS} />}
       </Surface>
-    </Backdrop>
+    </KitScene>
   );
 }
 
@@ -82,7 +84,7 @@ function freshMountPoint(container: HTMLElement): HTMLElement {
 
 async function settledPixels(container: HTMLElement): Promise<ImageData> {
   await expect
-    .poll(() => elementIn(container, '.hw-CanvasRoot').dataset.canvas, { timeout: CANVAS_READY_TIMEOUT })
+    .poll(() => elementIn(container, '.hw-KitScene').dataset.canvas, { timeout: CANVAS_READY_TIMEOUT })
     .toBe('ready');
   const deadline = performance.now() + SETTLE_TIMEOUT;
   let previous = readPixels(canvasIn(container));
@@ -158,7 +160,7 @@ function deviceBoxOf(element: HTMLElement, canvas: HTMLCanvasElement): PixelBox 
 
 function canvasIn(container: HTMLElement): HTMLCanvasElement {
   const canvas = elementIn(container, '.hw-Canvas');
-  if (!(canvas instanceof HTMLCanvasElement)) throw new Error('The backdrop has no canvas');
+  if (!(canvas instanceof HTMLCanvasElement)) throw new Error('The scene has no canvas');
   return canvas;
 }
 

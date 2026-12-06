@@ -3,12 +3,12 @@
 import { createContext } from 'react';
 import type { CssBox } from './kit-tokens';
 
-type PanelSource = {
+type StageSource = {
   readonly locate: () => CssBox | null;
   readonly subscribe: (listener: () => void) => () => void;
 };
 
-const PanelContext = createContext<PanelSource | null>(null);
+const StageContext = createContext<StageSource | null>(null);
 
-export { PanelContext };
-export type { PanelSource };
+export { StageContext };
+export type { StageSource };

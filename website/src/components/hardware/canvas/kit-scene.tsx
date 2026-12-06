@@ -7,7 +7,7 @@ import { readKitTokens, type CssBox, type KitTokens } from './kit-tokens';
 import { lightField, type LightField } from './light-model';
 import { packLights } from './paint-ops';
 import { motionGoal, paintParts, panelOf, stageOfParts } from './painters/paint-parts';
-import { PanelContext, type PanelSource } from './panel-context';
+import { StageContext, type StageSource } from './stage-context';
 import { isMoving, motionValue, retarget, type Motion } from './part-motion';
 import { observeBacking } from './canvas-backing';
 import { createCanvasRegistry, elementScale, type CanvasRegistry } from './canvas-registry';
@@ -33,19 +33,18 @@ type KitCanvasParts = {
   readonly registry: CanvasRegistry;
 };
 
-const BACKDROP_PART = { kind: 'backdrop' } as const;
 const HOLD_EVENTS = ['pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup'] as const;
 const EMPTY_FRAME: CanvasFrame = { ops: [], lights: new Float32Array(), moving: false };
 const FIRST_PAINT_READINESS: CanvasReadiness = 'pending';
-const NO_SCRIPT_STYLE = '.hw-CanvasRoot { opacity: 1; }';
+const NO_SCRIPT_STYLE = '.hw-KitScene { opacity: 1; }';
 
-function CanvasRoot({ children, className, style, ...props }: ComponentProps<'main'>) {
-  const hostRef = useRef<HTMLElement>(null);
+function KitScene({ children, className, style, ...props }: ComponentProps<'div'>) {
+  const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const kitCanvasRef = useRef<KitCanvas | null>(null);
   const settingsRef = useRef<KitSettings | null>(null);
   const [registry] = useState(createCanvasRegistry);
-  const [panel] = useState<PanelSource>(() => ({
+  const [stage] = useState<StageSource>(() => ({
     locate: () => locatePanel(hostRef.current, registry),
     subscribe: registry.subscribe,
   }));
@@ -73,12 +72,12 @@ function CanvasRoot({ children, className, style, ...props }: ComponentProps<'ma
   useLayoutEffect(() => projectOnto(document.documentElement, projection), [projection]);
 
   return (
-    <PanelContext value={panel}>
+    <StageContext value={stage}>
       <CanvasContext value={registry}>
-        <main
+        <div
           {...props}
           ref={hostRef}
-          className={classNames('hw-CanvasRoot', className)}
+          className={classNames('hw-KitScene', className)}
           style={{ ...style, ...projection }}
           data-canvas={FIRST_PAINT_READINESS}
         >
@@ -87,9 +86,9 @@ function CanvasRoot({ children, className, style, ...props }: ComponentProps<'ma
           </noscript>
           <canvas ref={canvasRef} className="hw-Canvas" aria-hidden role="presentation" />
           {children}
-        </main>
+        </div>
       </CanvasContext>
-    </PanelContext>
+    </StageContext>
   );
 }
 
@@ -141,7 +140,6 @@ function createKitCanvas(parts: KitCanvasParts): KitCanvas {
     state.tokens = readKitTokens(getComputedStyle(host), state.tokens);
   };
   readTokens();
-  const backdrop = registry.register(BACKDROP_PART, host);
   const unsubscribe = registry.subscribe(() => {
     readTokens();
     renderer.invalidate();
@@ -165,7 +163,6 @@ function createKitCanvas(parts: KitCanvasParts): KitCanvas {
       boxes.disconnect();
       sizes.disconnect();
       unsubscribe();
-      registry.unregister(backdrop);
       renderer.dispose();
     },
   };
@@ -215,4 +212,4 @@ function readinessOf(status: CanvasStatus): CanvasReadiness {
   return status === 'ready' ? 'ready' : 'pending';
 }
 
-export { CanvasRoot };
+export { KitScene };
