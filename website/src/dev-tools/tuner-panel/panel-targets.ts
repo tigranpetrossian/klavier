@@ -28,7 +28,6 @@ const BACKDROP = 'kit.backdrop';
 const SURFACE = 'kit.surface';
 const RECESS = 'kit.recess';
 const RULE = 'kit.rule';
-const KEY_BAY = 'kit.keyBay';
 const KEY = 'kit.key';
 const KNOB = 'kit.knob';
 const SLIDER = 'kit.slider';
@@ -119,13 +118,6 @@ const SCENE: TargetSpec = {
         {
           title: 'Backdrop',
           rows: [color('Color', colorProperty('--page-color')), slider('Glow', field(BACKDROP, 'glow'), fine(0.4))],
-        },
-        {
-          title: 'Layout',
-          rows: [
-            pair(pxCell('Margin', '--demo-margin', 0, 80), pxCell('Gutter', '--demo-gutter', 16, 72)),
-            pair(pxCell('Row gap', '--demo-row-gap', 8, 48), pxCell('Stack gap', '--demo-stack-gap', 8, 40)),
-          ],
         },
       ],
     },
@@ -542,16 +534,6 @@ const RULE_TARGET: TargetSpec = {
   sections: [recessSection(RULE, 'recess')],
 };
 
-const KEY_BAY_TARGET: TargetSpec = {
-  id: 'keyboard-bay',
-  label: 'Keyboard bay',
-  selector: '.demo-KeyBay',
-  sections: [
-    { title: 'Shape', rows: [pxSlider('Height', '--demo-keyboard-height', 80, 260)] },
-    recessSection(KEY_BAY, 'recess'),
-  ],
-};
-
 export const TARGETS: readonly TargetSpec[] = [
   SCENE,
   SURFACE_TARGET,
@@ -564,7 +546,6 @@ export const TARGETS: readonly TargetSpec[] = [
   LAMP_TARGET,
   LEGEND_TARGET,
   RULE_TARGET,
-  KEY_BAY_TARGET,
 ];
 
 export function targetById(id: string | null): TargetSpec {

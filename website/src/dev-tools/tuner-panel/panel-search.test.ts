@@ -31,10 +31,10 @@ describe('searchTargets', () => {
   });
 
   it('matches either name of a pair of fields', () => {
-    const groups = searchTargets(TARGETS, 'gutter');
+    const groups = searchTargets(TARGETS, 'item height');
 
     expect(groups.map((group) => [group.title, group.rows.map(rowLabel)])).toEqual([
-      ['Scene › Page › Layout', ['Margin + Gutter']],
+      ['Selector › Menu', ['Radius + Item height']],
     ]);
   });
 
