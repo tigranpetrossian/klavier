@@ -5,8 +5,8 @@ import type { KeyRect, KlavierLayout } from './layout-keys';
 
 const PIXEL_RATIOS = [1, 1.25, 1.5, 2];
 const BLACK_PITCH_CLASSES = [1, 3, 6, 8, 10];
-const BLACK_KEY_WIDTH_IN_WHITE_KEYS = 7 / 12;
-const BLACK_KEY_OFFSETS: Readonly<Record<number, number>> = { 1: 2 / 3, 3: 1 / 3, 6: 3 / 4, 8: 1 / 2, 10: 1 / 4 };
+const BLACK_KEY_WIDTH_IN_WHITE_KEYS = 2 / 3;
+const BLACK_KEY_OFFSETS: Readonly<Record<number, number>> = { 1: 5 / 8, 3: 3 / 8, 6: 5 / 8, 8: 1 / 2, 10: 3 / 8 };
 const EPSILON = 1e-6;
 
 describe('worked examples', () => {
@@ -15,16 +15,16 @@ describe('worked examples', () => {
 
     expect(layout.keys).toEqual([
       { note: 60, black: false, x: 0, y: 0, width: 144, height: 200 },
-      { note: 61, black: true, x: 88, y: 0, width: 84, height: 130 },
+      { note: 61, black: true, x: 84, y: 0, width: 96, height: 135 },
       { note: 62, black: false, x: 144, y: 0, width: 144, height: 200 },
-      { note: 63, black: true, x: 260, y: 0, width: 84, height: 130 },
+      { note: 63, black: true, x: 252, y: 0, width: 96, height: 135 },
       { note: 64, black: false, x: 288, y: 0, width: 144, height: 200 },
       { note: 65, black: false, x: 432, y: 0, width: 144, height: 200 },
-      { note: 66, black: true, x: 513, y: 0, width: 84, height: 130 },
+      { note: 66, black: true, x: 516, y: 0, width: 96, height: 135 },
       { note: 67, black: false, x: 576, y: 0, width: 144, height: 200 },
-      { note: 68, black: true, x: 678, y: 0, width: 84, height: 130 },
+      { note: 68, black: true, x: 672, y: 0, width: 96, height: 135 },
       { note: 69, black: false, x: 720, y: 0, width: 144, height: 200 },
-      { note: 70, black: true, x: 843, y: 0, width: 84, height: 130 },
+      { note: 70, black: true, x: 828, y: 0, width: 96, height: 135 },
       { note: 71, black: false, x: 864, y: 0, width: 144, height: 200 },
     ]);
   });
@@ -37,7 +37,7 @@ describe('worked examples', () => {
     expect(layout.keys.filter((key) => key.black)).toHaveLength(36);
     expect(layout.keys.slice(0, 4)).toEqual([
       { note: 21, black: false, x: 0, y: 0, width: 24, height: 150 },
-      { note: 22, black: true, x: 20.5, y: 0, width: 14, height: 97.5 },
+      { note: 22, black: true, x: 18, y: 0, width: 16, height: 101.5 },
       { note: 23, black: false, x: 24, y: 0, width: 24, height: 150 },
       { note: 24, black: false, x: 48, y: 0, width: 24, height: 150 },
     ]);
@@ -49,28 +49,28 @@ describe('worked examples', () => {
 
     expect(layout.keys.map((key) => [key.note, key.x * 1.5, key.width * 1.5])).toEqual([
       [60, 0, 167],
-      [61, 102, 97],
+      [61, 97, 111],
       [62, 167, 166],
-      [63, 301, 97],
+      [63, 292, 111],
       [64, 333, 167],
     ]);
   });
 
   test('a range that starts and ends on black keys spans from the first edge to the last', () => {
-    const layout = layoutKeys({ range: [61, 63], width: 256, height: 100 });
+    const layout = layoutKeys({ range: [61, 63], width: 264, height: 200 });
 
     expect(layout.keys).toEqual([
-      { note: 61, black: true, x: 0, y: 0, width: 84, height: 65 },
-      { note: 62, black: false, x: 56, y: 0, width: 144, height: 100 },
-      { note: 63, black: true, x: 172, y: 0, width: 84, height: 65 },
+      { note: 61, black: true, x: 0, y: 0, width: 96, height: 135 },
+      { note: 62, black: false, x: 60, y: 0, width: 144, height: 200 },
+      { note: 63, black: true, x: 168, y: 0, width: 96, height: 135 },
     ]);
   });
 
   test('white keys stay even when every edge falls exactly between two device pixels', () => {
-    const layout = layoutKeys({ range: [10, 34], width: 1050, height: 40 });
+    const layout = layoutKeys({ range: [10, 34], width: 968, height: 40 });
 
     const whiteWidths = layout.keys.filter((key) => !key.black).map((key) => key.width);
-    expect([...new Set(whiteWidths)]).toEqual([72]);
+    expect([...new Set(whiteWidths)]).toEqual([66]);
   });
 
   test('blackKeyLength sets how far black keys reach down', () => {
@@ -215,7 +215,7 @@ function keyboardViolations(layout: KlavierLayout, size: DeviceSize): string[] {
     check(black.left < boundary && boundary < black.right, `${black.note} does not straddle its white neighbours`);
     check(
       Math.abs(blackWidth - whiteWidth * BLACK_KEY_WIDTH_IN_WHITE_KEYS) <= 1.5,
-      `${black.note} is not 7/12 of a white key`
+      `${black.note} is not 2/3 of a white key`
     );
     check(
       Math.abs(boundary - black.left - blackWidth * (BLACK_KEY_OFFSETS[black.note % 12] ?? 0)) <= 1.5,

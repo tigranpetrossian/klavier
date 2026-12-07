@@ -1,17 +1,17 @@
 const DEFAULT_RANGE: readonly [number, number] = [21, 108];
-const DEFAULT_BLACK_KEY_LENGTH = 0.65;
+const DEFAULT_BLACK_KEY_LENGTH = 0.675;
 const LOWEST_NOTE = 0;
 const HIGHEST_NOTE = 127;
 const NOTES_PER_OCTAVE = 12;
 const WHITE_KEYS_PER_OCTAVE = 7;
 const WHITE_KEY_ASPECT_RATIO = 23.5 / 150;
-const BLACK_KEY_WIDTH_IN_WHITE_KEYS = 7 / 12;
+const BLACK_KEY_WIDTH_IN_WHITE_KEYS = 2 / 3;
 const BLACK_KEY_SHARE_LEFT_OF_BOUNDARY: Readonly<Record<number, number>> = {
-  1: 2 / 3,
-  3: 1 / 3,
-  6: 3 / 4,
+  1: 5 / 8,
+  3: 3 / 8,
+  6: 5 / 8,
   8: 1 / 2,
-  10: 1 / 4,
+  10: 3 / 8,
 };
 const WHITE_KEYS_BELOW_PITCH_CLASS = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 const TIE_TOLERANCE = 1e-6;
