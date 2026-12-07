@@ -1,5 +1,5 @@
 import { useImperativeHandle, useLayoutEffect, useRef } from 'react';
-import type { ComponentProps, CSSProperties, ReactElement, Ref } from 'react';
+import type { ComponentProps, ReactElement, Ref } from 'react';
 import { createKlavier } from '../create-klavier';
 import { naturalAspectRatio } from '../layout-keys';
 import type { KlavierInstance, KlavierOptions, NoteOffEvent, NoteOnEvent } from '../klavier-types';
@@ -33,6 +33,7 @@ function Klavier({
   onNoteOff,
   onLayout,
   ref,
+  style,
   ...rootProps
 }: KlavierProps): ReactElement {
   const options: KlavierOptions = {
@@ -90,16 +91,7 @@ function Klavier({
     []
   );
 
-  return (
-    <div {...rootProps}>
-      <div ref={mountRef} style={reservedSpace(range)} />
-    </div>
-  );
-}
-
-// The core's surface is sized the same way; this holds its place in server-rendered markup.
-function reservedSpace(range: KlavierOptions['range']): CSSProperties {
-  return { width: 0, minWidth: '100%', height: '100%', aspectRatio: naturalAspectRatio(range) };
+  return <div {...rootProps} ref={mountRef} style={{ ...style, aspectRatio: naturalAspectRatio(range) }} />;
 }
 
 export { Klavier };

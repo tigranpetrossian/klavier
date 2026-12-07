@@ -16,13 +16,13 @@ const BLACK_KEY_SHARE_LEFT_OF_BOUNDARY: Readonly<Record<number, number>> = {
 const WHITE_KEYS_BELOW_PITCH_CLASS = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
 const TIE_TOLERANCE = 1e-6;
 
-interface LayoutInput {
-  width: number;
-  height: number;
+type LayoutSize = { width: number; height?: number | undefined } | { width?: number | undefined; height: number };
+
+type LayoutInput = LayoutSize & {
   range?: readonly [first: number, last: number] | undefined;
   pixelRatio?: number | undefined;
   blackKeyLength?: number | undefined;
-}
+};
 
 interface KeyRect {
   note: number;
@@ -49,8 +49,7 @@ interface Span {
 function layoutKeys(input: LayoutInput): KlavierLayout {
   const range = normalizeRange(input.range);
   const [first, last] = range;
-  const width = positiveOrZero(input.width);
-  const height = positiveOrZero(input.height);
+  const { width, height } = resolveSize(input, naturalAspectRatio(range));
   const pixelRatio = normalizePixelRatio(input.pixelRatio);
   const blackKeyLength = normalizeBlackKeyLength(input.blackKeyLength);
 
@@ -88,6 +87,12 @@ function layoutKeys(input: LayoutInput): KlavierLayout {
 function naturalAspectRatio(range: readonly [number, number] | undefined): number {
   const [first, last] = normalizeRange(range);
   return (spanInWhiteKeys(last).right - spanInWhiteKeys(first).left) * WHITE_KEY_ASPECT_RATIO;
+}
+
+function resolveSize(size: LayoutSize, aspectRatio: number): Pick<KlavierLayout, 'width' | 'height'> {
+  const width = positiveOrZero(size.width ?? (size.height ?? 0) * aspectRatio);
+  const height = positiveOrZero(size.height ?? width / aspectRatio);
+  return { width, height };
 }
 
 function normalizeRange(range: readonly [number, number] | undefined): readonly [number, number] {

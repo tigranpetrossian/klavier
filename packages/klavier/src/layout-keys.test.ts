@@ -82,6 +82,20 @@ describe('worked examples', () => {
   test('a range that is not two numbers falls back to the default range', () => {
     expect(layoutKeys({ range: [Number.NaN, 60], width: 1248, height: 150 }).range).toEqual([21, 108]);
   });
+
+  test('a height alone gives the natural width of the range', () => {
+    const layout = layoutKeys({ range: [48, 72], height: 150 });
+
+    expect(layout.width).toBeCloseTo(15 * 23.5);
+    expect(layout.height).toBe(150);
+  });
+
+  test('a width alone gives the natural height of the range', () => {
+    const layout = layoutKeys({ range: [48, 72], width: 15 * 23.5 });
+
+    expect(layout.width).toBe(15 * 23.5);
+    expect(layout.height).toBeCloseTo(150);
+  });
 });
 
 describe('properties', () => {

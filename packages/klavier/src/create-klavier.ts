@@ -21,7 +21,7 @@ import type { ElementSize } from './observe-element-size';
 import type { ResolvedOptions } from './resolve-options';
 
 const SURFACE_STYLE =
-  'position:relative;display:block;width:0;min-width:100%;height:100%;' +
+  'position:relative;display:block;width:100%;height:100%;' +
   'user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;';
 const CANVAS_STYLE = 'position:absolute;inset:0;display:block;width:100%;height:100%;';
 const MIN_POINTER_VELOCITY = 0.25;
@@ -50,6 +50,7 @@ function createKlavier(root: HTMLElement, initialOptions: KlavierOptions = {}): 
   const activePointers = new Set<number>();
   const assistiveClickTimers = new Map<string, number>();
   const teardown = new AbortController();
+  const rootAspectRatioBeforeMount = root.style.aspectRatio;
 
   let options = resolveOptions(DEFAULT_OPTIONS, initialOptions);
   let noteByInputId = EMPTY_NOTE_BY_INPUT_ID;
@@ -67,7 +68,7 @@ function createKlavier(root: HTMLElement, initialOptions: KlavierOptions = {}): 
   canvas.setAttribute('aria-hidden', 'true');
   surface.append(canvas);
   root.append(surface);
-  styleSurface();
+  styleKeyboard();
   rebuildKeyButtons();
   bindComputerKeyListeners();
   listen(surface, 'pointerdown', onPointerDown);
@@ -111,7 +112,7 @@ function createKlavier(root: HTMLElement, initialOptions: KlavierOptions = {}): 
     else if (changed('computerKeyboard')) releaseComputerKeys();
 
     if (changed('computerKeyboard')) bindComputerKeyListeners();
-    if (keysChanged || changed('touchAction')) styleSurface();
+    if (keysChanged || changed('touchAction')) styleKeyboard();
     if (changed('range') || changed('blackKeyLength')) relayout();
     if (keysChanged) rebuildKeyButtons();
     else if (changed('keyName')) labelKeyButtons(buttons, options.keyName);
@@ -139,6 +140,7 @@ function createKlavier(root: HTMLElement, initialOptions: KlavierOptions = {}): 
     for (const timer of assistiveClickTimers.values()) view.clearTimeout(timer);
     if (frameRequest !== undefined) view.cancelAnimationFrame(frameRequest);
     surface.remove();
+    root.style.aspectRatio = rootAspectRatioBeforeMount;
   }
 
   function dispatch<Type extends keyof KlavierEventMap>(type: Type, event: KlavierEventMap[Type]): void {
@@ -225,8 +227,8 @@ function createKlavier(root: HTMLElement, initialOptions: KlavierOptions = {}): 
     if (options.overlay) paintAndRestoreContext(context, options.overlay, frame);
   }
 
-  function styleSurface(): void {
-    surface.style.aspectRatio = String(naturalAspectRatio(options.range));
+  function styleKeyboard(): void {
+    root.style.aspectRatio = String(naturalAspectRatio(options.range));
     surface.style.touchAction = options.interactive ? options.touchAction : 'auto';
   }
 

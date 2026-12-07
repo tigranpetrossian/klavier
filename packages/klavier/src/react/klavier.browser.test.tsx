@@ -96,6 +96,13 @@ test('other props land on the root element', async () => {
   await expect.element(screen.getByRole('group', { name: 'Piano' })).toHaveClass('piano');
 });
 
+test('a height alone gives the keyboard its natural width', async () => {
+  const handle = createRef<KlavierHandle>();
+  await render(<Klavier range={[48, 72]} style={{ height: 160 }} ref={handle} />);
+
+  await expect.poll(() => handle.current?.layout.width).toBe((15 * 23.5 * 160) / 150);
+});
+
 test('pressed state kept by the app follows the notes', async () => {
   const screen = await render(<AppDrivenKlavier />);
 

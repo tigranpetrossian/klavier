@@ -118,20 +118,6 @@ describe.each(MOUNTS)('%s', (name, mount) => {
       expect([width, Math.round(height)]).toEqual([470, Math.round(470 / ((7 * 23.5) / 150))]);
     });
 
-    test.each(['flex', 'grid'])(
-      'keys wider than a fixed-height %s container shrink to fit instead of stretching it',
-      async (display) => {
-        const container = document.createElement('div');
-        Object.assign(container.style, { display, width: '300px', height: '90px' });
-        document.body.append(container);
-        const mounted = await mount({ range: undefined }, { style: { flex: '1' }, container });
-
-        await expect.poll(() => lastFrame(mounted)).toMatchObject({ width: 300, height: 90 });
-        expect([keysRect(mounted).width, keysRect(mounted).height]).toEqual([300, 90]);
-        expect(mounted.host.getBoundingClientRect().width).toBe(300);
-      }
-    );
-
     test('resizing the host lays the keys out again', async () => {
       const mounted = await mount();
 

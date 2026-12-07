@@ -36,6 +36,31 @@ test('a keyboard created off the page lays out once its root is attached', async
   await expect.poll(() => [instance.layout.width, instance.layout.height]).toEqual([300, 80]);
 });
 
+test.each([
+  { side: 'width', style: { width: '376px' } },
+  { side: 'height', style: { height: '160px' } },
+])('a root given only its $side takes the natural proportions of the keys', async ({ style }) => {
+  const root = document.createElement('div');
+  Object.assign(root.style, style);
+  document.body.append(root);
+  const instance = createKlavier(root, { range: [48, 72] });
+  instances.push(instance);
+  const height = 160;
+  const fifteenWhiteKeysWide = (15 * 23.5 * height) / 150;
+
+  await expect.poll(() => [instance.layout.width, instance.layout.height]).toEqual([fifteenWhiteKeysWide, height]);
+});
+
+test('destroying gives the root back its own aspect ratio', () => {
+  const root = document.createElement('div');
+  root.style.aspectRatio = '2 / 1';
+  document.body.append(root);
+
+  createKlavier(root).destroy();
+
+  expect(root.style.aspectRatio).toBe('2 / 1');
+});
+
 test('a listener stops hearing events once it is removed', async () => {
   const instance = create();
   const heard: number[] = [];
