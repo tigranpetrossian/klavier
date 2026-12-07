@@ -1,12 +1,10 @@
 :root {
   --ink-color: #eef2e9;
-  --surface-radius: 24px;
-  --surface-padding: 30px;
+  --surface-radius: 16px;
 }
 
 .hw-Surface {
   position: relative;
   isolation: isolate;
-  padding: var(--surface-padding);
   border-radius: var(--surface-radius);
 }

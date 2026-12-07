@@ -1,6 +1,8 @@
 import type { CanvasRenderer } from './canvas-renderer';
 
-function observeBacking(canvas: HTMLCanvasElement, renderer: CanvasRenderer, remeasure: () => void): ResizeObserver {
+type BackingObserver = { disconnect(): void };
+
+function observeBacking(canvas: HTMLCanvasElement, renderer: CanvasRenderer, remeasure: () => void): BackingObserver {
   const observer = new ResizeObserver(([entry]) => {
     if (entry === undefined) return;
     const css = entry.contentBoxSize[0];
@@ -16,8 +18,34 @@ function observeBacking(canvas: HTMLCanvasElement, renderer: CanvasRenderer, rem
       deviceHeight: deviceExtent(device?.blockSize, cssHeight, dpr),
     });
   });
-  observer.observe(canvas, supportsDeviceBoxes() ? { box: 'device-pixel-content-box' } : undefined);
-  return observer;
+  // A zoom can change the CSS size while the device pixel size stays put, which the device box alone never reports.
+  const observeAfresh = () => {
+    observer.unobserve(canvas);
+    observer.observe(canvas, supportsDeviceBoxes() ? { box: 'device-pixel-content-box' } : undefined);
+  };
+  const pixelRatio = watchPixelRatio(observeAfresh);
+  observeAfresh();
+  return {
+    disconnect: () => {
+      pixelRatio.stop();
+      observer.disconnect();
+    },
+  };
+}
+
+function watchPixelRatio(onChange: () => void): { stop(): void } {
+  let stop: () => void = () => undefined;
+  const watch = () => {
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const changed = () => {
+      watch();
+      onChange();
+    };
+    query.addEventListener('change', changed, { once: true });
+    stop = () => query.removeEventListener('change', changed);
+  };
+  watch();
+  return { stop: () => stop() };
 }
 
 function deviceExtent(reported: number | undefined, css: number, dpr: number): number {

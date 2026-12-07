@@ -47,7 +47,7 @@
   background: var(--flat-surface);
 }
 
-[data-canvas]:not([data-canvas='ready']) :is(.hw-Screen, .hw-Segmented, .hw-SliderSlot, .hw-Rule) {
+[data-canvas]:not([data-canvas='ready']) :is(.hw-Screen, .hw-Segmented, .hw-SliderSlot, .hw-Rule, .hw-KeyBay) {
   background: var(--flat-recess);
 }
 
@@ -94,7 +94,7 @@
     display: none;
   }
 
-  :is(.hw-Surface, .hw-Screen, .hw-Segmented, .hw-SliderSlot) {
+  :is(.hw-Surface, .hw-Screen, .hw-Segmented, .hw-SliderSlot, .hw-KeyBay) {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }

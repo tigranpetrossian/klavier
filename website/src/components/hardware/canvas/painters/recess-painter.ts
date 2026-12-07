@@ -35,7 +35,7 @@ type RecessBody = { readonly floor: 'flat' | 'gradient'; readonly reach: number 
 const FAR_EDGE_ALPHA_GAIN = 5;
 const INNER_ALPHA_GAIN = 2;
 
-function paintRecess(box: Shape, light: LightField, recess: Recess, body: RecessBody): PaintOp[] {
+function paintRecess(box: Shape, light: LightField, recess: Recess, body: RecessBody, panel: Shape | null): PaintOp[] {
   const lights = lightsOn(light, box);
   const [key] = lights;
   const look = recessLook(key, light, recess);
@@ -48,10 +48,10 @@ function paintRecess(box: Shape, light: LightField, recess: Recess, body: Recess
       shape: box,
       layers: lights.flatMap((term) => recessEdges(term, light, recess, 0)),
       clipOut: !opaque,
-      clip: null,
+      clip: panel,
       covered: opaque ? box : null,
     },
-    { kind: 'body', layers, clip: null, covered: null },
+    { kind: 'body', layers, clip: panel, covered: null },
   ];
 }
 

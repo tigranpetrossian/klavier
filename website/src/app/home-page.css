@@ -1,0 +1,62 @@
+:root {
+  --home-surface-max-width: 1600px;
+  --home-gutter: clamp(16px, 2.5vw, 36px);
+}
+
+.home-Scene {
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+.home-Surface {
+  display: grid;
+  grid-template-columns: minmax(0, var(--keyboard-width));
+  grid-template-areas:
+    'strip'
+    'keys';
+  justify-content: center;
+  gap: 36px;
+  max-width: var(--home-surface-max-width);
+  margin: -2px -2px 0;
+  padding-inline: var(--home-gutter);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+.home-Control-Strip {
+  grid-area: strip;
+  min-height: 280px;
+}
+
+.home-Keyboard-Controls {
+  grid-area: controls;
+  display: none;
+}
+
+.home-KeyBay {
+  grid-area: keys;
+}
+
+.home-Options {
+  max-width: var(--home-surface-max-width);
+}
+
+@media (width >= 1100px) {
+  .home-Scene {
+    padding: var(--home-gutter);
+  }
+
+  .home-Surface {
+    margin: 0 auto;
+    border-start-start-radius: var(--surface-radius);
+    border-start-end-radius: var(--surface-radius);
+    grid-template-columns: 172px minmax(0, var(--keyboard-width));
+    grid-template-areas:
+      '. strip'
+      'controls keys';
+  }
+
+  .home-Keyboard-Controls {
+    display: block;
+  }
+}

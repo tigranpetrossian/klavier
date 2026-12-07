@@ -1,6 +1,6 @@
 import type { Rgba } from '../kit-tokens';
 import type { LightField } from '../light-model';
-import type { RecessMaterial, ScreenMaterial, SelectorMaterial, ShadowResponse } from '../materials';
+import type { KeyBayMaterial, RecessMaterial, ScreenMaterial, SelectorMaterial, ShadowResponse } from '../materials';
 import type { BodyLayer, GradientStop, PaintOp, Shape } from '../paint-ops';
 import {
   at,
@@ -25,13 +25,15 @@ import {
   type Drop,
 } from './paint-helpers';
 
-type LiftedPart = { readonly kind: 'glass'; readonly grid: boolean } | { readonly kind: 'popup' };
+type LiftedPart =
+  { readonly kind: 'glass'; readonly grid: boolean } | { readonly kind: 'popup' } | { readonly kind: 'key-bay' };
 
 type LiftedScene = {
   readonly light: LightField;
   readonly screen: ScreenMaterial;
   readonly recess: RecessMaterial;
   readonly selector: SelectorMaterial;
+  readonly keyBay: KeyBayMaterial;
 };
 
 const GRID_LINE = 1;
@@ -67,7 +69,28 @@ const POPUP_CAST_DROPS: readonly Drop[] = [
 const POPUP_RESPONSE: ShadowResponse = { strength: 1, penumbra: 1, reach: 1 };
 
 function paintLifted(box: Shape, part: LiftedPart, scene: LiftedScene): PaintOp[] {
-  return part.kind === 'glass' ? glassOverlay(box, part.grid, scene) : popup(box, scene);
+  switch (part.kind) {
+    case 'glass':
+      return glassOverlay(box, part.grid, scene);
+    case 'popup':
+      return popup(box, scene);
+    case 'key-bay':
+      return keyBayOverlay(box, scene);
+  }
+}
+
+function keyBayOverlay(box: Shape, { light, recess, keyBay }: LiftedScene): PaintOp[] {
+  const [main] = lightsOn(light, box);
+  const shaded = Math.min(1, recess.shadow * keyBay.recess.shadow * shadeOf(main, light));
+  const { wall } = keyBay;
+  const layers: BodyLayer[] = [
+    inset(box, shadow(main.shade, wall.edgeBlur, 0, withAlpha(BLACK, Math.min(1, shaded * wall.edge)))),
+    inset(
+      box,
+      shadow(scale(main.shade, wall.reach), wall.reach * 2, 0, withAlpha(BLACK, Math.min(1, shaded * wall.cast)))
+    ),
+  ];
+  return [{ kind: 'body', layers, clip: null, covered: null }];
 }
 
 function glassOverlay(box: Shape, grid: boolean, { light, screen, recess }: LiftedScene): PaintOp[] {

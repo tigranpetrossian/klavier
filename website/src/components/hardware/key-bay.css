@@ -1,0 +1,17 @@
+:root {
+  --key-bay-clearance: 2px;
+  --key-bay-ledge: 4px;
+  --key-bay-radius: 3px;
+  --key-bay-ledge-radius: 1px;
+}
+
+.hw-KeyBay {
+  position: relative;
+  isolation: isolate;
+  padding: var(--key-bay-clearance) var(--key-bay-clearance) var(--key-bay-ledge);
+  border-radius: var(--key-bay-radius) var(--key-bay-radius) var(--key-bay-ledge-radius) var(--key-bay-ledge-radius);
+}
+
+.hw-KeyBayOverlay {
+  z-index: 1;
+}

@@ -155,7 +155,7 @@ const SURFACE_TARGET: TargetSpec = {
       title: 'Shape',
       sections: [
         {
-          rows: [pair(pxCell('Radius', '--surface-radius', 0, 64), pxCell('Padding', '--surface-padding', 12, 64))],
+          rows: [pxSlider('Radius', '--surface-radius', 0, 64)],
         },
         {
           title: 'Edge',

@@ -73,16 +73,25 @@ function paintPart(measured: MeasuredPart, { scene, panel }: Painting): readonly
     case 'surface':
       return paintSurface(border, scene.light, scene.materials.surface);
     case 'rule':
-      return paintRecess(border, scene.light, recessOf(scene, scene.materials.rule.recess, border), FLAT_FLOOR);
+      return paintRecess(border, scene.light, recessOf(scene, scene.materials.rule.recess, border), FLAT_FLOOR, panel);
     case 'key-bay':
-      return paintRecess(border, scene.light, recessOf(scene, scene.materials.keyBay.recess, border), {
-        floor: 'gradient',
-        reach: scene.materials.keyBay.reach,
-      });
+      return paintRecess(
+        border,
+        scene.light,
+        recessOf(scene, scene.materials.keyBay.recess, border),
+        BEZEL_FLOOR,
+        panel
+      );
     case 'slider-slot':
-      return paintRecess(border, scene.light, recessOf(scene, scene.materials.slider.slot, border), SLOT_FLOOR);
+      return paintRecess(border, scene.light, recessOf(scene, scene.materials.slider.slot, border), SLOT_FLOOR, panel);
     case 'screen':
-      return paintRecess(border, scene.light, recessOf(scene, scene.materials.screen.bezel, border), BEZEL_FLOOR);
+      return paintRecess(
+        border,
+        scene.light,
+        recessOf(scene, scene.materials.screen.bezel, border),
+        BEZEL_FLOOR,
+        panel
+      );
     case 'key':
       return paintKey(
         { boxes, face: faceFrame(measured) },

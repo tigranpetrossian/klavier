@@ -38,7 +38,9 @@ type RecessMaterial = {
 
 type RuleMaterial = { recess: RecessResponse };
 
-type KeyBayMaterial = { recess: RecessResponse; reach: number };
+type KeyBayWall = { reach: number; cast: number; edge: number; edgeBlur: number };
+
+type KeyBayMaterial = { recess: RecessResponse; wall: KeyBayWall };
 
 type KeyMaterial = {
   cap: Color;
@@ -160,7 +162,7 @@ const RULE_MATERIAL = tunable<RuleMaterial>('kit.rule', {
 
 const KEY_BAY_MATERIAL = tunable<KeyBayMaterial>('kit.keyBay', {
   recess: { depth: 1.3, highlight: 1.3, shadow: 1.3, softness: 1 },
-  reach: 2,
+  wall: { reach: 5, cast: 1.6, edge: 1.6, edgeBlur: 1 },
 });
 
 const KEY_MATERIAL = tunable<KeyMaterial>('kit.key', {
