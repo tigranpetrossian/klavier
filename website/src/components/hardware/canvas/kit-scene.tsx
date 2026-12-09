@@ -10,7 +10,7 @@ import { motionGoal, paintParts, stageBoxOf } from './painters/paint-parts';
 import { StageContext, type StageSource } from './stage-context';
 import { isMoving, motionValue, retarget, type Motion } from './part-motion';
 import { observeBacking } from './canvas-backing';
-import { createCanvasRegistry, elementScale, type CanvasRegistry } from './canvas-registry';
+import { createCanvasRegistry, elementScale, remeasureCanvases, type CanvasRegistry } from './canvas-registry';
 import { createCanvasRenderer, type CanvasFrame, type CanvasStatus } from './canvas-renderer';
 import { CanvasContext } from './use-canvas-part';
 import './canvas-fallback.css';
@@ -149,6 +149,7 @@ function createKitCanvas(parts: KitCanvasParts): KitCanvas {
   const boxes = new ResizeObserver(remeasure);
   boxes.observe(host);
   document.fonts.addEventListener('loadingdone', remeasure);
+  const unwatchHotStylesheets = watchHotStylesheetsInDevelopment();
   const resample = () => renderer.invalidate();
   for (const type of HOLD_EVENTS) document.addEventListener(type, resample, true);
   return {
@@ -159,6 +160,7 @@ function createKitCanvas(parts: KitCanvasParts): KitCanvas {
     },
     dispose: () => {
       document.fonts.removeEventListener('loadingdone', remeasure);
+      unwatchHotStylesheets();
       for (const type of HOLD_EVENTS) document.removeEventListener(type, resample, true);
       boxes.disconnect();
       sizes.disconnect();
@@ -210,6 +212,13 @@ function locateStage(host: HTMLElement | null, registry: CanvasRegistry): CssBox
 function readinessOf(status: CanvasStatus): CanvasReadiness {
   if (status === 'unavailable') return 'unavailable';
   return status === 'ready' ? 'ready' : 'pending';
+}
+
+function watchHotStylesheetsInDevelopment(): () => void {
+  if (process.env.NODE_ENV !== 'development') return () => undefined;
+  const stylesheetSwaps = new MutationObserver(remeasureCanvases);
+  stylesheetSwaps.observe(document.head, { childList: true });
+  return () => stylesheetSwaps.disconnect();
 }
 
 export { KitScene };
