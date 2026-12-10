@@ -141,7 +141,7 @@ const SURFACE_MATERIAL = tunable<SurfaceMaterial>('kit.surface', {
   grain: { size: 0.55, relief: 0.023, tone: 0.07 },
   mottle: { size: 160, amount: 0.015 },
   vignette: 1,
-  edge: { width: 1.5, highlight: 1, ambient: 1, fade: { start: 0.24, end: 0.51 } },
+  edge: { width: 1, highlight: 1, ambient: 0.65, fade: { start: 0.24, end: 0.71 } },
   shadow: { strength: 1, penumbra: 1, reach: 1 },
   contact: { color: '#0000003d', distance: 3.5, blur: 14.5 },
 });
