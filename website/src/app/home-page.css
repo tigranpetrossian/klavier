@@ -1,5 +1,5 @@
 :root {
-  --home-surface-max-width: 1600px;
+  --home-surface-max-width: 1420px;
   --home-gutter: clamp(16px, 2.5vw, 36px);
 }
 
@@ -28,11 +28,6 @@
   min-height: 280px;
 }
 
-.home-Keyboard-Controls {
-  grid-area: controls;
-  display: none;
-}
-
 .home-KeyBay {
   grid-area: keys;
 }
@@ -50,13 +45,5 @@
     margin: 0 auto;
     border-start-start-radius: var(--surface-radius);
     border-start-end-radius: var(--surface-radius);
-    grid-template-columns: 172px minmax(0, var(--keyboard-width));
-    grid-template-areas:
-      '. strip'
-      'controls keys';
-  }
-
-  .home-Keyboard-Controls {
-    display: block;
   }
 }

@@ -17,7 +17,6 @@ export default function HomePage() {
       <Backdrop />
       <Surface className="home-Surface" style={{ '--keyboard-width': `${keyboard.width}px` }}>
         <div className="home-Control-Strip" />
-        <div className="home-Keyboard-Controls" />
         <KeyBay className="home-KeyBay">
           <Klavier style={{ maxHeight: KEYBOARD_MAX_HEIGHT }} range={KEYBOARD_RANGE} />
         </KeyBay>
